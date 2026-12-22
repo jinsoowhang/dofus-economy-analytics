@@ -53,3 +53,17 @@
   view on Tal Kasha, collapsed search and applied price criteria on Blair,
   asset delivery, login behavior and database counts. Private checks are
   under data/reports/sales-search-2026-12-22/.
+
+## Bring the PC catalog to hosted Tal Kasha
+
+- Ouginak Cloak search exposed a single-item hosted catalog. The owner approved
+  migrating the local catalog, recipes and icons while preserving existing sales.
+- Backed up both databases, verified the archive, rehearsed on a hosted copy,
+  then merged catalog and source tables under a SQLite write lock. Preserved
+  Koalak Headgear's existing identity, all three listings and all three linked
+  prices. The transfer excluded local benchmark observations.
+- Catalog comparison, integrity and foreign key checks passed. Verified 13,462
+  available icons, with seven missing from the source cache. Authenticated live
+  checks found both items in search with working recipes and icons, three
+  active listings totaling 177,000 kamas and a working Blair Sales page.
+  Used operational checks for this data migration. No application code changed.

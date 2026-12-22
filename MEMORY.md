@@ -16,10 +16,18 @@
   existing private SSH/container workflow against this authoritative VPS Touch
   database. The local Touch database is a retained pre-cutover copy, not another
   writer; no cross-host synchronization exists. No Slack worker or cloud sync was
-  enabled. PC / Tal Kasha remains unchanged: local PC data is authoritative, and
-  hosted PC remains empty. SMTP is still unconfigured and does not block the
+  enabled. The December 22 PC catalog merge is recorded below.
+  SMTP is still unconfigured and does not block the
   approved owner's access to their data. Private cutover/rollback evidence lives
   under `data/reports/vps-touch-cutover-2026-10-20/`.
+
+- December 22 Tal Kasha now uses the VPS for live listings and prices. The
+  local PC catalog was merged into the hosted database after backup and rehearsal.
+  The manual Koalak Headgear retained its hosted identity and acquired the
+  matching catalog metadata and recipe. Local PC item IDs can differ from hosted
+  IDs. Use the hosted database for future updates. It has 13,469 items, 4,501
+  recipes and 13,462 cached icons. The 700 optional Blair estimates stayed local.
+  Private migration evidence is under `data/reports/tal-kasha-2026-12-22/`.
 
 - October 20 pre-cutover read-only hosted/local parity check: all 110 application,
   migration, and deployment files match by SHA-256. Hosted app and public pages are healthy,
