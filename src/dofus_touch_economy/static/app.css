@@ -249,9 +249,25 @@ form .htmx-indicator {
 }
 
 .sales-filter-form,
+.sales-ranges > div,
 .recipe-filter-form {
   align-items: end;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.sales-ranges {
+  grid-column: 1 / -1;
+}
+
+.sales-ranges summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.sales-ranges > div {
+  display: grid;
+  gap: .65rem;
+  margin-top: .65rem;
 }
 
 .opportunity-filter-form {

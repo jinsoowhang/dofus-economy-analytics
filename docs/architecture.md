@@ -178,7 +178,10 @@ live revenue estimates retain the thousands scale. Read-only amounts, storage, A
 commands, and unmarked suggestions remain canonical kamas. Sales price-filter
 submissions convert once and navigation links retain canonical query amounts.
 
-Sales Activity provides direct entry for finished inventory above the filters.
+Sales Activity starts with direct entry for finished inventory. Unfiltered daily
+totals determine whether to show the search, listing tables and chart. Searches
+with no matches retain the controls. The search and optional range controls
+open when their criteria are active or need correction.
 Search loads up to 25 catalog matches on demand with the account's completed-sale
 medians. Each submission creates one listing and linked price observation per
 copy in one transaction. Quantity defaults to one and accepts up to 1,000 copies.

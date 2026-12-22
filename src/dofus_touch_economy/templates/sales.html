@@ -2,8 +2,8 @@
 {% block title %}Sales Activity · Dofus Economy{% endblock %}
 {% block content %}
   <h1>Sales Activity</h1>
-  <p class="price-entry-help">Enter prices in <strong>thousands of kamas</strong>: <strong>77 = 77,000 kamas</strong>; 0.5 = 500 kamas. Totals and history show full kamas.</p>
-  <p class="page-description">Track active listings, record completed sales, and review sales performance over time.</p>
+  {% set searching = has_sales_filters or filter_state.validation_errors %}
+  {% set first_listing = not has_sales_activity and not filter_state.validation_errors %}
   {% if notification %}
     <p class="notification" role="status">{{ notification }}</p>
   {% endif %}
@@ -15,6 +15,9 @@
 
   <section class="add-item-form" aria-labelledby="add-listing-heading">
     <h2 id="add-listing-heading">Add item for sale</h2>
+    {% if first_listing %}
+      <p id="currently-selling" class="page-description">Add your first listing here. When the item sells, you can mark it sold on this page.</p>
+    {% endif %}
     <form id="add-listing" method="post" action="/sales">
       <input type="hidden" name="world" value="{{ world.key }}">
       <input type="hidden" name="price_unit" value="thousands">
@@ -42,10 +45,11 @@
     </form>
   </section>
 
-  <details class="collapsible-section" open>
+  {% if not first_listing %}
+  <details id="sales-search" class="collapsible-section"{% if searching %} open{% endif %}>
     <summary>
       <span class="section-summary">
-        <h2>Filter Items</h2>
+        <h2>Search listings and past sales</h2>
         {% if has_sales_filters %}<span>Filters applied</span>{% endif %}
       </span>
     </summary>
@@ -59,7 +63,7 @@
       <input type="hidden" name="chart_range" value="{{ sort_state.chart_range }}">
       <label>
         Item name
-        <input name="item_query" value="{{ filter_item_value }}" placeholder="Contains…">
+        <input name="item_query" value="{{ filter_item_value }}" placeholder="All items">
       </label>
       <label>
         Category
@@ -78,35 +82,40 @@
           <option value="sold" {% if filter_state.status == "sold" %}selected{% endif %}>Sold</option>
         </select>
       </label>
-      <label>
-        Minimum price (×1,000 kamas)
-        <input name="min_price" inputmode="decimal" value="{{ filter_state.min_price | price_thousands }}">
-      </label>
-      <label>
-        Maximum price (×1,000 kamas)
-        <input name="max_price" inputmode="decimal" value="{{ filter_state.max_price | price_thousands }}">
-      </label>
-      <label>
-        Minimum profit (kamas)
-        <input name="min_profit" inputmode="decimal" value="{{ filter_state.min_profit if filter_state.min_profit is not none else '' }}">
-      </label>
-      <label>
-        Maximum profit (kamas)
-        <input name="max_profit" inputmode="decimal" value="{{ filter_state.max_profit if filter_state.max_profit is not none else '' }}">
-      </label>
-      <label>
-        From date
-        <input name="date_from" type="date" value="{{ filter_state.date_from.isoformat() if filter_state.date_from else '' }}" aria-describedby="sales-date-filter-help">
-      </label>
-      <label>
-        Through date
-        <input name="date_to" type="date" value="{{ filter_state.date_to.isoformat() if filter_state.date_to else '' }}" aria-describedby="sales-date-filter-help">
-      </label>
-      <p id="sales-date-filter-help" class="filter-help">
-        Selling Since for active rows and Date Sold for sold rows.
-      </p>
+      <details class="sales-ranges"{% if show_sales_ranges %} open{% endif %}>
+        <summary>Price, profit and date range</summary>
+        <div>
+          <label>
+            Minimum price (×1,000 kamas)
+            <input name="min_price" inputmode="decimal" value="{{ filter_state.min_price | price_thousands }}">
+          </label>
+          <label>
+            Maximum price (×1,000 kamas)
+            <input name="max_price" inputmode="decimal" value="{{ filter_state.max_price | price_thousands }}">
+          </label>
+          <label>
+            Minimum profit (kamas)
+            <input name="min_profit" inputmode="decimal" value="{{ filter_state.min_profit if filter_state.min_profit is not none else '' }}">
+          </label>
+          <label>
+            Maximum profit (kamas)
+            <input name="max_profit" inputmode="decimal" value="{{ filter_state.max_profit if filter_state.max_profit is not none else '' }}">
+          </label>
+          <label>
+            From date
+            <input name="date_from" type="date" value="{{ filter_state.date_from.isoformat() if filter_state.date_from else '' }}" aria-describedby="sales-date-filter-help">
+          </label>
+          <label>
+            Through date
+            <input name="date_to" type="date" value="{{ filter_state.date_to.isoformat() if filter_state.date_to else '' }}" aria-describedby="sales-date-filter-help">
+          </label>
+          <p id="sales-date-filter-help" class="filter-help">
+            For active listings, dates refer to when you listed the item. For past sales, they refer to when it sold.
+          </p>
+        </div>
+      </details>
       <div class="filter-actions">
-        <button type="submit">Apply filters</button>
+        <button type="submit">Search</button>
         <a href="{{ sales_clear_filters_url }}">Clear filters</a>
       </div>
     </form>
@@ -327,7 +336,7 @@
       </div>
       {% with pagination = active_pagination %}{% include "partials/sales_pagination.html" %}{% endwith %}
     {% else %}
-      <p>No items are currently being sold.</p>
+      <p>{{ "No active listings match your search." if has_sales_filters else "No active listings." }}</p>
     {% endif %}
   </details>
   {% endif %}
@@ -426,7 +435,7 @@
       </div>
       {% with pagination = sold_pagination %}{% include "partials/sales_pagination.html" %}{% endwith %}
     {% else %}
-      <p>No completed sales yet.</p>
+      <p>{{ "No past sales match your search." if has_sales_filters else "No completed sales yet." }}</p>
     {% endif %}
   </details>
   {% endif %}
@@ -595,5 +604,6 @@
       <button value="no" class="secondary-button" autofocus>No</button>
     </form>
   </dialog>
+  {% endif %}
 {% endblock %}
 {% block scripts %}<script src="/static/sales.js?v=20261222-listings" defer></script>{% endblock %}

@@ -242,10 +242,10 @@ thousands of kamas. For two copies at 77,000 kamas each, enter `2` and `77`.
 In **Currently Selling**, row actions restore the previous scroll position after the
 page refreshes. Checkboxes support selecting individual rows or the full table, then
 marking the selection as sold or deleting it as one atomic action. Bulk deletion
-requires confirmation. The **Filter Items** panel below the add form
-narrows Sales listings by item name,
-category, status, price, profit, or Pacific activity date while preserving the
-filters through sorting and row actions. Each item-detail page shows how many of that
+requires confirmation. After your first listing, open **Search listings and past
+sales** to find items by name, category or status. Expand **Price, profit and date
+range** to narrow the results further. Sorting and row actions retain your search.
+Each item-detail page shows how many of that
 item are actively listed and how many have been sold through the application; the
 count cards link to the corresponding filtered Sales table.
 **Best Sellers** groups every item with completed Sales history and ranks by units

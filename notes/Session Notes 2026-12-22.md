@@ -36,3 +36,20 @@
 - Deployed the Home service and template after integrity-checked backups.
   Verified authenticated task order, progress total, form link and destination
   on the VPS, plus matching database counts and public login behavior.
+
+## Simplify Sales Activity for a first listing
+
+- The owner found the nine search fields and empty panels distracting in the
+  Tal Kasha workspace. Sales Activity now shows the entry form and a short
+  instruction before the first listing. Search listings and past sales opens
+  on demand. Price, profit and dates have a separate disclosure.
+- Chromium checks at 1532, 390 and 320 pixels covered an empty account,
+  first listing, populated search, no matches, price ranges and clearing.
+  The 177 focused Python tests passed on rerun. One initial calculator
+  assertion failed when the synthetic update timestamp preceded the imported
+  price by 2.34 seconds. Ruff, formatting and public-file checks passed.
+  Used focused checks for this UI follow-up after the earlier full run.
+- Deployed after verifying both database backups. Checked the first-listing
+  view on Tal Kasha, collapsed search and applied price criteria on Blair,
+  asset delivery, login behavior and database counts. Private checks are
+  under data/reports/sales-search-2026-12-22/.

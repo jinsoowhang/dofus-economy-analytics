@@ -34,7 +34,7 @@ def test_main_pages_include_one_line_descriptions(client) -> None:
         "/price-priorities": "Add the missing prices that unlock the most complete recipe",
         "/recipes": "Filter craftable items, compare recipe economics",
         "/recipe-calculator": "Select the items and quantities you plan to craft",
-        "/sales": "Track active listings, record completed sales",
+        "/sales": "Add your first listing here.",
         "/profit-opportunities": "Discover currently profitable recipes",
         "/best-sellers": "Compare every item with completed Sales history",
         "/out-of-stock-items": "Items appear here after at least one completed sale",
@@ -85,7 +85,7 @@ def test_item_search_has_active_item_navigation(client) -> None:
     assert 'href="/recipes"' in response.text
 
 
-def test_sales_page_offers_listing_form_before_filters(
+def test_empty_sales_page_focuses_on_the_first_listing(
     client, session_factory, catalog_item
 ) -> None:
     with session_factory() as session:
@@ -110,9 +110,11 @@ def test_sales_page_offers_listing_form_before_filters(
     assert "<h1>Sales Activity</h1>" in response.text
     assert ">Best Sellers</a>" in response.text
     assert ">Out of Stock Items</a>" in response.text
-    assert "Currently Selling" in response.text
-    assert "Sold History" in response.text
-    assert response.text.index("Add item for sale") < response.text.index("Filter Items")
+    assert "Add item for sale" in response.text
+    assert "Add your first listing here." in response.text
+    assert 'id="sales-search"' not in response.text
+    assert "Sold History" not in response.text
+    assert "Sales Over Time" not in response.text
     assert 'hx-get="/sales/item-choices"' in response.text
     assert 'id="add-listing" method="post" action="/sales"' in response.text
     assert "Alpha Item" not in response.text
@@ -168,6 +170,7 @@ def test_insights_page_synthesizes_sales_and_sits_in_data_menu(
 def test_sales_category_filter_and_local_script(
     client,
     session_factory,
+    catalog_item,
 ) -> None:
     with session_factory() as session:
         session.add_all(
@@ -188,6 +191,7 @@ def test_sales_category_filter_and_local_script(
         )
         session.commit()
 
+    client.post("/sales", data={"item_uuid": str(catalog_item.uuid), "asking_price": "1000"})
     response = client.get("/sales")
     script = client.get("/static/sales.js")
 
@@ -341,14 +345,14 @@ def test_sales_page_adds_and_completes_a_listing(client, session_factory, catalo
     assert '<span aria-hidden="true">✓</span>' in active_page.text
     assert ">Duplicate</button>" not in active_page.text
     assert ">Mark sold</button>" not in active_page.text
-    assert active_page.text.count('class="collapsible-section" open') == 4
-    assert "Add item for sale" in active_page.text
-    assert active_page.text.index("Filter Items") < active_page.text.index("Currently Selling")
-    assert "Filter Sales" not in active_page.text
-    filter_summary = active_page.text.split("<h2>Filter Items</h2>", maxsplit=1)[0]
-    assert filter_summary.rsplit("<details", maxsplit=1)[1].startswith(
-        ' class="collapsible-section" open>'
+    assert (
+        active_page.text.index("Add item for sale")
+        < active_page.text.index("Search listings and past sales")
+        < active_page.text.index("<h2>Currently Selling</h2>")
     )
+    assert '<details id="sales-search" class="collapsible-section">' in active_page.text
+    assert '<details class="sales-ranges">' in active_page.text
+    assert "Add your first listing here." not in active_page.text
     assert '<button type="submit">Update</button>' not in active_page.text
     assert 'data-initial-value="50"' in active_page.text
     assert "Press Enter or leave the field to save." in active_page.text
@@ -454,7 +458,7 @@ def test_recorded_item_price_does_not_appear_as_an_active_sale(client, catalog_i
     assert response.status_code == 303
     sales = client.get("/sales")
     assert 'value="125,000"' not in sales.text
-    assert "0 active" in sales.text
+    assert "Add your first listing here." in sales.text
 
 
 def test_sales_page_duplicates_and_reprices_a_listing(
@@ -599,7 +603,7 @@ def test_sales_page_deletes_a_listing_after_confirmation(
     assert response.headers["location"] == f"/sales?{DEFAULT_SALES_QUERY}&notice=listing-deleted"
     deleted_page = client.get(response.headers["location"])
     assert "Sale listing has been deleted." in deleted_page.text
-    assert "0 active" in deleted_page.text
+    assert "Add your first listing here." in deleted_page.text
     with session_factory() as session:
         assert session.scalar(select(SaleListing.id)) is None
 
@@ -840,6 +844,8 @@ def test_sales_filters_render_matching_status_and_persist_in_links(
 
     assert response.status_code == 200
     assert "Filters applied" in response.text
+    assert '<details id="sales-search" class="collapsible-section" open>' in response.text
+    assert '<details class="sales-ranges" open>' in response.text
     assert 'name="item_query" value="alpha"' in response.text
     assert '<option value="hat" selected>Hat</option>' in response.text
     assert '<option value="active" selected>Currently Selling</option>' in response.text
@@ -902,6 +908,8 @@ def test_sales_filter_validation_is_inline_and_blank_values_are_allowed(client) 
 
     assert blank.status_code == 200
     assert invalid.status_code == 200
+    assert '<details id="sales-search" class="collapsible-section" open>' in invalid.text
+    assert '<details class="sales-ranges" open>' in invalid.text
     assert "Minimum price cannot be greater than maximum price." in invalid.text
     assert "Minimum profit must be a number." in invalid.text
     assert "From date cannot be after through date." in invalid.text

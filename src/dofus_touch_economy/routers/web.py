@@ -721,6 +721,12 @@ def _sales_context(
         "filter_state": filter_state,
         "filter_item_value": filter_item_value,
         "has_sales_filters": bool(filter_parameters),
+        "has_sales_activity": bool(daily_totals),
+        "show_sales_ranges": bool(
+            filter_state.validation_errors
+            or filter_parameters.keys()
+            & {"min_price", "max_price", "min_profit", "max_profit", "date_from", "date_to"}
+        ),
         "show_active": show_active,
         "show_sold": show_sold,
         "sales_chart": _sales_chart(
