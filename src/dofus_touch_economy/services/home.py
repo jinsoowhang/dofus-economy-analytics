@@ -86,6 +86,13 @@ class HomeService:
                 "Open Sales Activity",
             ),
             HomeTask(
+                "list-inventory",
+                "List items from inventory",
+                "Add equipment you’ve already crafted. Enter the quantity and price per item.",
+                "/sales#add-listing-heading",
+                "Add item for sale",
+            ),
+            HomeTask(
                 "daily-crafting",
                 "Today's Crafting Items",
                 "Review seven profitable crafts that combine top restock items "

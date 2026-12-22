@@ -145,7 +145,7 @@ summary tables use one local typed sorter. Selection and action-only columns rem
 controls rather than misleading sort targets.
 
 For approved accounts, Home (`/`) is the default application page. Five aggregate SQLite reads provide live
-sales/inventory context. Today's Crafting Items is checklist task 2, linking to
+sales/inventory context. Today's Crafting Items is checklist task 3, linking to
 the separate `/todays-crafting-items` page under Sales, which uses up to four
 bulk reads for current recipe economics and sales history.
 It selects seven distinct, fully priced, profitable recipes with no active listing,
@@ -157,8 +157,10 @@ gaps when restock or similar candidates run out; fewer than seven eligible recip
 produce a shorter list. Each crafting-page load recomputes the list, and browser Back refreshes
 it. Calculator controls reuse the existing cart and cost-based quantity defaults.
 The page does not reconstruct historical recipe costs or load the full Dashboard.
-The five daily tasks follow Sales Activity, Today's Crafting Items, Out of Stock
-Items, Profit Opportunities, and the 7-day Dashboard, with a sixth task for Price
+The six daily tasks start with marking sales and listing finished inventory.
+The second task links directly to the Add item for sale form in Sales Activity.
+Today's Crafting Items, Out of Stock Items, Profit Opportunities and the 7-day
+Dashboard follow, with a seventh task for Price
 Priorities on Mondays or relisting on Fridays. Progress and numbering derive from
 the task list. Checkmarks are manual browser-local state for the current Pacific date;
 navigation does not imply task completion. Midnight and stale-page checks refresh

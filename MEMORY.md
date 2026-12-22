@@ -735,16 +735,16 @@
 
 - Home now renders at `/` as the default UI page; the brand and Home navigation link
   return there. Its ordered daily checklist follows the user's routine: mark sales,
-  Today's Crafting Items, craft out-of-stock items, craft Profit Opportunities, then
-  review the 7-day Dashboard. Today's Crafting Items is task 2, with its own stable
-  `daily-crafting` completion key. Existing task keys and saved completion remain
-  valid. Five core tasks become six on weekly maintenance days; progress and weekly
-  task numbering derive from the actual task list.
+  list existing inventory, Today's Crafting Items, craft out-of-stock items, craft
+  Profit Opportunities, then review the 7-day Dashboard. Task 2 uses the stable
+  `list-inventory` key and links to `/sales#add-listing-heading`. Existing task
+  keys and saved completion remain valid. Six core tasks become seven on weekly
+  maintenance days. Progress and weekly task numbering derive from the task list.
   The user explicitly chose Monday Price Priorities and Friday relisting. Only the
   matching weekly task joins that day's checklist; the whole week remains visible.
 - Home uses five read-only scalar queries for today's recorded sales/revenue, active
   listings/value, previously sold items with no active listing, latest sale, and
-  listings due for the existing fourteen-Pacific-day price review. Task 2 links to
+  listings due for the existing fourteen-Pacific-day price review. Task 3 links to
   Today's Crafting Items; Home does not load crafting recommendations or recipe
   cart scripts.
   Its snapshot counts still identify missing prices and exclude future-dated sales.

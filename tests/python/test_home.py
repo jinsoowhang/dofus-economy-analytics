@@ -31,6 +31,7 @@ def test_weekly_rotation_keeps_daily_order_and_uses_pacific_date(session, weekda
     assert report.today.weekday() == weekday
     assert [task.key for task in report.daily_tasks] == [
         "sales",
+        "list-inventory",
         "daily-crafting",
         "restock",
         "opportunities",
@@ -193,13 +194,17 @@ def test_home_page_is_read_only_and_has_small_query_count(client, session_factor
     assert 'src="/static/home.js?v=' in response.text
     assert (
         response.text.index('data-task-key="sales"')
+        < response.text.index('data-task-key="list-inventory"')
         < response.text.index('data-task-key="daily-crafting"')
         < response.text.index('data-task-key="restock"')
     )
-    assert '<span class="home-step">2</span>Today\'s Crafting Items' in unescape(response.text)
-    assert '<span class="home-step">3</span>Craft items that are out of stock' in response.text
-    assert '<span class="home-step">5</span>Check what is changing' in response.text
-    task_count = 6 if datetime.now(PACIFIC).weekday() in (0, 4) else 5
+    assert '<span class="home-step">2</span>List items from inventory' in response.text
+    assert 'href="/sales#add-listing-heading" data-task-link>Add item for sale' in response.text
+    assert 'id="add-listing-heading"' in client.get("/sales").text
+    assert '<span class="home-step">3</span>Today\'s Crafting Items' in unescape(response.text)
+    assert '<span class="home-step">4</span>Craft items that are out of stock' in response.text
+    assert '<span class="home-step">6</span>Check what is changing' in response.text
+    task_count = 7 if datetime.now(PACIFIC).weekday() in (0, 4) else 6
     assert f"0 of {task_count} complete" in response.text
     assert f'max="{task_count}"' in response.text
     assert 'href="/todays-crafting-items"' in response.text

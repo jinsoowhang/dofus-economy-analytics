@@ -54,7 +54,7 @@
         <section class="home-panel home-focus" aria-labelledby="focus-heading">
           <p class="home-eyebrow">{{ report.today.strftime('%A') }} focus</p>
           <h2 id="focus-heading">{{ report.focus.title if report.focus else 'Keep the daily cycle moving' }}</h2>
-          <p>{{ report.focus.description if report.focus else 'Work through your five core tasks in order. Your next maintenance days are shown below.' }}</p>
+          <p>{{ report.focus.description if report.focus else 'Work through your daily tasks in order. Your next maintenance days are shown below.' }}</p>
           {% if report.focus %}<a href="{{ report.focus.url }}">{{ report.focus.link_label }} →</a>{% endif %}
         </section>
         <section class="home-panel" aria-labelledby="week-heading">
