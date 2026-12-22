@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from sqlalchemy.orm import Session
 
 from dofus_touch_economy.app import get_bigquery_sync_manager, get_session, get_settings
@@ -596,6 +596,15 @@ def _sales_context(
     errors: list[str] | None = None,
     form_values: dict[str, str] | None = None,
 ) -> dict[str, object]:
+    listing_choices = []
+    if form_values:
+        try:
+            selected_uuid = UUID(form_values["item_uuid"])
+        except ValueError:
+            selected_uuid = None
+        listing_choices = service.item_choices(
+            form_values["q"], limit=SALE_ITEM_CHOICE_LIMIT, selected_uuid=selected_uuid
+        )
     listing_filters = filter_state.listing_filters()
     show_active = filter_state.status in ("all", "active")
     show_sold = filter_state.status in ("all", "sold")
@@ -649,6 +658,7 @@ def _sales_context(
         filter_item_value = service.item_name(filter_state.item_uuid) or filter_item_value
     return {
         "active_tab": "sales",
+        "listing_choices": listing_choices,
         "category_choices": [
             {"key": key, "label": label}
             for key, label in sorted(
@@ -1797,6 +1807,7 @@ def sales_page(
 ) -> HTMLResponse:
     notifications = {
         "listing-added": "Sale listing has been added.",
+        "inventory-added": f"{count} listings added to Currently Selling." if count else None,
         "listings-added": (
             f"{count} sale {'listing has' if count == 1 else 'listings have'} "
             "been added to Currently Selling."
@@ -2226,6 +2237,10 @@ def profit_opportunities_page(
     )
 
 
+class ListingForm(SaleListingCreate):
+    quantity: int = Field(default=1, ge=1, le=1000)
+
+
 @router.post("/sales", response_class=HTMLResponse, response_model=None)
 async def start_sale(
     request: Request,
@@ -2236,44 +2251,44 @@ async def start_sale(
 ) -> HTMLResponse | RedirectResponse:
     form = await request.form()
     values = _form_values(form, ("q", "category", "item_uuid", "asking_price"))
+    if "quantity" in form:
+        values["quantity"] = str(form["quantity"])
     service = SalesService(session, settings.market_context)
     try:
-        command = SaleListingCreate.model_validate(price_command_values(form, values))
+        listing = ListingForm.model_validate(price_command_values(form, values))
+        service.start_many([listing] * listing.quantity)
     except ValidationError as error:
-        return templates.TemplateResponse(
-            request,
-            "sales.html",
-            context=_sales_context(
-                service,
-                sort_state=sort_state,
-                filter_state=filter_state,
-                errors=_validation_messages(error),
-                form_values=values,
-            ),
-            status_code=422,
-        )
-    try:
-        service.start(command)
+        messages = {
+            "item_uuid": "Choose an item from the search results.",
+            "quantity": "Enter a quantity from 1 to 1,000.",
+            "asking_price": "Enter a positive price per item, such as 77 for 77,000 kamas.",
+        }
+        errors = [messages[entry["loc"][0]] for entry in error.errors()]
+        status = 422
     except SaleItemNotFound:
-        return templates.TemplateResponse(
-            request,
-            "sales.html",
-            context=_sales_context(
-                service,
-                sort_state=sort_state,
+        errors, status = ["Item not found."], 404
+    else:
+        notice = "listing-added" if listing.quantity == 1 else "inventory-added"
+        return RedirectResponse(
+            url=_sales_redirect_url(
+                sort_state,
+                notice,
                 filter_state=filter_state,
-                errors=["Item not found."],
-                form_values=values,
+                count=listing.quantity if listing.quantity > 1 else None,
             ),
-            status_code=404,
+            status_code=303,
         )
-    return RedirectResponse(
-        url=_sales_redirect_url(
-            sort_state,
-            "listing-added",
+    return templates.TemplateResponse(
+        request,
+        "sales.html",
+        context=_sales_context(
+            service,
+            sort_state=sort_state,
             filter_state=filter_state,
+            errors=errors,
+            form_values=values,
         ),
-        status_code=303,
+        status_code=status,
     )
 
 

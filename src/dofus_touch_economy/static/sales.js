@@ -52,6 +52,40 @@ const removeCompletedRecipeCalculatorSales = () => {
 
 removeCompletedRecipeCalculatorSales();
 
+const listingForm = document.querySelector("#add-listing");
+if (listingForm) {
+  const search = listingForm.querySelector("#listing-search");
+  const results = listingForm.querySelector("#sale-item-results");
+  const submit = listingForm.querySelector("button");
+  const updateSelection = () => {
+    submit.disabled = !results.querySelector(":checked");
+  };
+
+  search.addEventListener("input", () => {
+    htmx.trigger(search, "htmx:abort");
+    results.replaceChildren();
+    updateSelection();
+  });
+  search.addEventListener("htmx:beforeRequest", (event) => {
+    if (!search.value.trim()) event.preventDefault();
+  });
+  const searchFailed = () => {
+    results.textContent = "Could not load items. Try searching again.";
+  };
+  search.addEventListener("htmx:responseError", searchFailed);
+  search.addEventListener("htmx:sendError", searchFailed);
+  results.addEventListener("change", updateSelection);
+  listingForm.addEventListener("submit", (event) => {
+    if (submit.disabled) {
+      event.preventDefault();
+      return;
+    }
+    submit.disabled = true;
+  });
+  window.addEventListener("pageshow", updateSelection);
+  updateSelection();
+}
+
 const salesChartTooltip = document.querySelector("#sales-chart-tooltip");
 let activeSalesChartPoint = null;
 

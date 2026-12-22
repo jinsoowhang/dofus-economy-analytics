@@ -186,14 +186,13 @@ def test_item_choices_remain_bounded_and_activity_skips_picker_queries(
         session.commit()
     initial = rendered("GET", "/sales")
     assert "item_choices" not in initial.context
-    assert "Add an Item to Sell" not in initial.text
+    assert not initial.context["listing_choices"]
     bounded = rendered("GET", "/sales/item-choices")
     assert len(bounded.context["item_choices"]) == 25
     choices = rendered("GET", "/sales/item-choices", params={"q": "synthetic", "category": "ore"})
     assert choices.status_code == 200
     assert [item.uuid for item in choices.context["item_choices"]] == [catalog_item.uuid]
-    assert 'data-suggested-price="200"' in choices.text
-    assert 'data-sold-count="2"' in choices.text
+    assert "Median of 2 sold · 200 kamas" in choices.text
     assert "<html" not in choices.text
     mismatch = rendered("GET", "/sales/item-choices?q=synthetic&category=hat")
     assert mismatch.context["item_choices"] == []
@@ -214,5 +213,5 @@ def test_item_choices_remain_bounded_and_activity_skips_picker_queries(
         "POST", "/sales", data={"item_uuid": str(catalog_item.uuid), "asking_price": "0"}
     )
     assert outside.status_code == 422
-    assert "item_choices" not in outside.context
+    assert outside.context["listing_choices"][0].uuid == catalog_item.uuid
     assert rendered("GET", "/sales/item-choices", params={"q": "x" * 201}).status_code == 422

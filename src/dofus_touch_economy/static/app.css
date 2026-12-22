@@ -492,13 +492,6 @@ form .htmx-indicator {
   text-decoration: none;
 }
 
-.sale-price-suggestion {
-  color: var(--accent);
-  font-weight: 700;
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
 .price-review-summary {
   color: var(--muted);
   margin-block: 0.75rem 0;
@@ -2109,15 +2102,79 @@ th.numeric .client-sort-header {
   }
 }
 
-#sale-item-results {
-  display: grid;
-  gap: 0.65rem;
-  grid-column: 1 / -1;
+#add-listing-heading {
+  margin: 0 0 1rem;
 }
 
-#sale-item-results select {
+#add-listing {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 7rem 15rem auto;
+}
+
+#add-listing > label,
+#add-listing > div {
+  display: grid;
+  gap: .35rem;
+  grid-column: auto;
   min-width: 0;
-  width: 100%;
+}
+
+#add-listing input,
+.sales-filter-form input {
+  min-width: 0;
+}
+
+#add-listing button {
+  margin-top: 1.85rem;
+}
+
+#add-listing button:disabled {
+  opacity: .6;
+}
+
+#sale-item-results {
+  max-height: 15rem;
+  overflow: auto;
+}
+
+#sale-item-results label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .3rem .5rem;
+  cursor: pointer;
+  border-radius: .45rem;
+  overflow-wrap: anywhere;
+}
+
+#sale-item-results label:hover,
+#sale-item-results label:has(:checked) {
+  background: var(--surface-soft);
+}
+
+#sale-item-results small {
+  display: block;
+  color: var(--muted);
+}
+
+@media (max-width: 54rem) {
+  #add-listing {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+
+  #add-listing > div,
+  #add-listing button {
+    grid-column: 1 / -1;
+  }
+
+  #add-listing > label {
+    align-self: end;
+  }
+
+  #add-listing button {
+    margin-top: 0;
+  }
 }
 
 .sales-table-wrap {

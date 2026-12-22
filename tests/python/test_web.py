@@ -85,7 +85,7 @@ def test_item_search_has_active_item_navigation(client) -> None:
     assert 'href="/recipes"' in response.text
 
 
-def test_sales_page_has_active_tab_without_add_listing_form(
+def test_sales_page_offers_listing_form_before_filters(
     client, session_factory, catalog_item
 ) -> None:
     with session_factory() as session:
@@ -112,8 +112,10 @@ def test_sales_page_has_active_tab_without_add_listing_form(
     assert ">Out of Stock Items</a>" in response.text
     assert "Currently Selling" in response.text
     assert "Sold History" in response.text
-    assert "Add an Item to Sell" not in response.text
-    assert 'class="sales-form"' not in response.text
+    assert response.text.index("Add item for sale") < response.text.index("Filter Items")
+    assert 'hx-get="/sales/item-choices"' in response.text
+    assert 'id="add-listing" method="post" action="/sales"' in response.text
+    assert "Alpha Item" not in response.text
 
 
 def test_insights_page_synthesizes_sales_and_sits_in_data_menu(
@@ -193,9 +195,7 @@ def test_sales_category_filter_and_local_script(
     assert '<select name="category">' in response.text
     assert 'value="ring"' in response.text
     assert 'value="hat"' in response.text
-    assert (
-        '<script src="/static/sales.js?v=20261010-chart-gaps-rows" defer></script>' in response.text
-    )
+    assert '<script src="/static/sales.js?v=20261222-listings" defer></script>' in response.text
     assert script.status_code == 200
     assert 'input.addEventListener("blur", savePrice)' in script.text
     assert 'activeSalesSelectAll.addEventListener("change"' in script.text
@@ -242,11 +242,8 @@ def test_sales_item_choice_suggests_median_completed_sale_price(
 
     assert response.status_code == 200
     assert f'value="{catalog_item.uuid}"' in response.text
-    assert 'data-suggested-price="200,000"' in response.text
-    assert 'data-sold-count="2"' in response.text
-    assert (
-        '<p id="sale-price-suggestion" class="sale-price-suggestion" aria-live="polite" hidden></p>'
-    ) in response.text
+    assert 'type="radio" name="item_uuid"' in response.text
+    assert "Median of 2 sold · 200,000 kamas" in response.text
 
 
 def test_currently_selling_surfaces_and_applies_fortnight_old_price_review(
@@ -345,7 +342,7 @@ def test_sales_page_adds_and_completes_a_listing(client, session_factory, catalo
     assert ">Duplicate</button>" not in active_page.text
     assert ">Mark sold</button>" not in active_page.text
     assert active_page.text.count('class="collapsible-section" open') == 4
-    assert "Add an Item to Sell" not in active_page.text
+    assert "Add item for sale" in active_page.text
     assert active_page.text.index("Filter Items") < active_page.text.index("Currently Selling")
     assert "Filter Sales" not in active_page.text
     filter_summary = active_page.text.split("<h2>Filter Items</h2>", maxsplit=1)[0]
@@ -416,8 +413,31 @@ def test_sales_page_requires_an_asking_price(client, catalog_item) -> None:
     )
 
     assert response.status_code == 422
-    assert "Input should be a valid integer" in response.text
-    assert 'id="sale-asking-price"' not in response.text
+    assert "Enter a positive price per item" in response.text
+    assert "checked" in response.text.split(f'value="{catalog_item.uuid}"', 1)[1].split(">")[0]
+
+
+def test_sales_activity_adds_each_copy_at_the_entered_price(client, session_factory, catalog_item):
+    data = {
+        "item_uuid": str(catalog_item.uuid),
+        "q": "Synthetic",
+        "asking_price": "77.5",
+        "price_unit": "thousands",
+        "quantity": "2",
+    }
+    for quantity in ("0", "1.5", "1001"):
+        invalid = client.post("/sales", data={**data, "quantity": quantity})
+        assert invalid.status_code == 422
+        assert "Enter a quantity" in invalid.text
+        assert 'value="77.5"' in invalid.text
+    response = client.post("/sales", data=data)
+    assert "2 listings added to Currently Selling." in response.text
+    assert "2 active · Total Price: 155,000" in response.text
+    with session_factory() as session:
+        listings = list(session.scalars(select(SaleListing)))
+        assert len(listings) == 2
+        assert len({listing.price_observation.id for listing in listings}) == 2
+        assert all(listing.price_observation.total_price == 77500 for listing in listings)
 
 
 def test_recorded_item_price_does_not_appear_as_an_active_sale(client, catalog_item) -> None:

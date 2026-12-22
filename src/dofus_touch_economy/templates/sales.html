@@ -13,6 +13,35 @@
     </div>
   {% endif %}
 
+  <section class="add-item-form" aria-labelledby="add-listing-heading">
+    <h2 id="add-listing-heading">Add item for sale</h2>
+    <form id="add-listing" method="post" action="/sales">
+      <input type="hidden" name="world" value="{{ world.key }}">
+      <input type="hidden" name="price_unit" value="thousands">
+      <div>
+        <label for="listing-search">Find an item</label>
+        <input id="listing-search" type="search" name="q" maxlength="200" autocomplete="off"
+               placeholder="Search by item name" value="{{ form_values.get('q', '') }}"
+               hx-get="/sales/item-choices" hx-trigger="input delay:200ms"
+               hx-sync="this:replace" hx-target="#sale-item-results">
+        <div id="sale-item-results" aria-live="polite">
+          {% if form_values %}
+            {% with item_choices = listing_choices %}{% include "partials/sale_item_choices.html" %}{% endwith %}
+          {% endif %}
+        </div>
+      </div>
+      <label>Quantity
+        <input name="quantity" type="number" min="1" max="1000" required
+               value="{{ form_values.get('quantity', '1') }}">
+      </label>
+      <label>Price each (×1,000 kamas)
+        <input name="asking_price" inputmode="decimal" required placeholder="77 for 77,000"
+               value="{{ form_values.get('asking_price', '') }}">
+      </label>
+      <button type="submit" disabled>Add to sales</button>
+    </form>
+  </section>
+
   <details class="collapsible-section" open>
     <summary>
       <span class="section-summary">
@@ -567,4 +596,4 @@
     </form>
   </dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/sales.js?v=20261010-chart-gaps-rows" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/sales.js?v=20261222-listings" defer></script>{% endblock %}

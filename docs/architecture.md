@@ -176,9 +176,12 @@ live revenue estimates retain the thousands scale. Read-only amounts, storage, A
 commands, and unmarked suggestions remain canonical kamas. Sales price-filter
 submissions convert once and navigation links retain canonical query amounts.
 
-Sales Activity focuses on managing existing listings; the Add an Item to Sell form
-and its picker queries/client handlers are removed. Recipe Calculator listing creation
-and existing write endpoints remain available. Active and sold tables paginate
+Sales Activity provides direct entry for finished inventory above the filters.
+Search loads up to 25 catalog matches on demand with the account's completed-sale
+medians. Each submission creates one listing and linked price observation per
+copy in one transaction. Quantity defaults to one and accepts up to 1,000 copies.
+The form uses the same price units as the Recipe Calculator and operates
+independently of its cart. Active and sold tables paginate
 independently at 50 rows.
 Currently Selling and Sold History repeat their page number and Previous/Next
 navigation below the table, so every paginated table has bottom navigation.

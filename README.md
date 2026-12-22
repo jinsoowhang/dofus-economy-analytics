@@ -234,10 +234,15 @@ explicit override.
 
 The import command validates both CSV contracts before writing, stores accepted and rejected source-row provenance in SQLite, and writes an ignored report to `data/reports/latest-import.json`. A repeated dataset checksum is a no-op. A result containing rejected rows returns a nonzero exit code while retaining valid rows from the completed transaction.
 
+For finished equipment, open **Sales → Activity** and use **Add item for sale**.
+Search by name, select the item, and enter the quantity and price per copy in
+thousands of kamas. For two copies at 77,000 kamas each, enter `2` and `77`.
+**Add to sales** creates two separate listings in **Currently Selling**.
+
 In **Currently Selling**, row actions restore the previous scroll position after the
 page refreshes. Checkboxes support selecting individual rows or the full table, then
 marking the selection as sold or deleting it as one atomic action. Bulk deletion
-requires confirmation. The collapsed **Filter Items** panel below the add form
+requires confirmation. The **Filter Items** panel below the add form
 narrows Sales listings by item name,
 category, status, price, profit, or Pacific activity date while preserving the
 filters through sorting and row actions. Each item-detail page shows how many of that
