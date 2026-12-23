@@ -85,3 +85,18 @@
   location of the new status table and the verification results.
 - `./scripts/check.sh` passed with 525 Python tests, 9 dbt seeds, and 126
   dbt build and test nodes. SQL lint and the public-file check passed.
+
+## Hosted level 60–80 recipe recheck
+
+- Muse confirmed the pricing rollout and asked to audit reported discrepancies
+  on Ab'ho Ring and Feudala Geta, plus Shika's Ears and Ourobubble Ring.
+- Verified the rendered Tal Kasha item pages, authenticated item API responses,
+  and active 3.8.4.9 recipe rows for all four. The read-only hosted comparison
+  with Teckium found 338 exact matches, two output-name-only differences, 12
+  hosted-only recipes, and zero ingredient, profession, or required-level
+  discrepancies among the 340 shared recipes in the level 60–80 range.
+- Replied in both discrepancy threads with live item links and per-craft
+  quantities. Asked for the exact URL and ingredient screenshot if the report
+  recurs. No app or database changes. Scoped verification was the hosted audit
+  and `git diff --check`. Evidence is in
+  `data/reports/muse-recipe-recheck-2026-12-23/report.json`.

@@ -874,3 +874,10 @@
   their original conversion. Missing Prices shows stale and excluded estimated
   observations with source, observation date, and age for the selected recipe
   range. The Tal Kasha banner describes the benchmark exclusion.
+
+- December 23 hosted recheck matched the authenticated item pages and API for
+  Ab'ho Ring, Feudala Geta, Shika's Ears, and Ourobubble Ring to the active
+  Dofus 3.8.4.9 rows. The Teckium comparison for profession levels 60–80
+  found 340 shared recipes with identical ingredients, quantities, professions,
+  and required levels, two output-name differences, and 12 hosted-only recipes.
+  Use the per-craft column when verifying against recipe sources.
