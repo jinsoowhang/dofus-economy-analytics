@@ -67,3 +67,14 @@
   checks found both items in search with working recipes and icons, three
   active listings totaling 177,000 kamas and a working Blair Sales page.
   Used operational checks for this data migration. No application code changed.
+
+## PC Jeweller recipe research
+
+- Compared hosted ingredient IDs, names, positions, quantities and levels to
+  [Dofusdude 3.8.4.9](https://github.com/dofusdude/dofus3-main/releases/tag/3.8.4.9).
+  All 734 existing recipes matched. Four level-200 market crafts are missing.
+  The fifth additional recipe, Evil Eye Talisman, is outside the market catalog.
+- Checked Camate and Pluswan on authenticated PC detail pages. The item preview
+  scales to batch quantity. The in-game level range 1–2 excludes level 4 Camate.
+  Read-only research used direct comparison and page checks in place of a full
+  build. No production writes or application changes.

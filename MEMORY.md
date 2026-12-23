@@ -21,6 +21,11 @@
   approved owner's access to their data. Private cutover/rollback evidence lives
   under `data/reports/vps-touch-cutover-2026-10-20/`.
 
+- December 22 PC recipe audit compared the hosted Tal Kasha Jeweller rows with
+  Dofusdude 3.8.4.9. All 734 stored recipes matched (3,958 ingredient slots).
+  Guira Seal, Ninma Finery, Ninma Ring and Eresh Finery were missing. Item detail
+  scales the Quantity column to Craft Quantity, often five for inexpensive crafts.
+
 - December 22 Tal Kasha now uses the VPS for live listings and prices. The
   local PC catalog was merged into the hosted database after backup and rehearsal.
   The manual Koalak Headgear retained its hosted identity and acquired the
