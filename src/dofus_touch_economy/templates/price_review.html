@@ -51,9 +51,9 @@
                 <td>
                   <form method="post" action="/sales/price-review/{{ sale.uuid }}/price?{{ review_query }}" class="price-edit-form" data-preserve-scroll>
       <input type="hidden" name="world" value="{{ world.key }}">
-                    <input type="hidden" name="price_unit" value="thousands">
+                    <input type="hidden" name="price_unit" value="kamas">
                     <label class="visually-hidden" for="review-price-{{ sale.uuid }}">Relist Price for {{ sale.display_name }}</label>
-                    <span class="price-entry"><input data-price-thousands aria-description="In thousands of kamas: 77 means 77,000 kamas; 0.5 means 500." id="review-price-{{ sale.uuid }}" name="asking_price" inputmode="decimal" value="{{ price_value if edited_uuid == sale.uuid else '' }}" data-initial-value="" title="Enter a relist price. Press Enter or leave the field to save." required{% if edited_uuid == sale.uuid and errors %} aria-invalid="true"{% endif %}><small>×1,000 kamas</small></span>
+                    <span class="price-entry"><input aria-description="In full kamas." id="review-price-{{ sale.uuid }}" name="asking_price" inputmode="numeric" value="{{ price_value if edited_uuid == sale.uuid else '' }}" data-initial-value="" title="Enter a relist price. Press Enter or leave the field to save." required{% if edited_uuid == sale.uuid and errors %} aria-invalid="true"{% endif %}><small>kamas</small></span>
                     <noscript><button type="submit">Save price</button></noscript>
                   </form>
                 </td>

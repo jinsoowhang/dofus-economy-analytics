@@ -237,8 +237,17 @@ The import command validates both CSV contracts before writing, stores accepted 
 
 For finished equipment, open **Sales → Activity** and use **Add item for sale**.
 Search by name, select the item, and enter the quantity and price per copy in
-thousands of kamas. For two copies at 77,000 kamas each, enter `2` and `77`.
+full kamas. For two copies at 77,000 kamas each, enter `2` and `77000`.
 **Add to sales** creates two separate listings in **Currently Selling**.
+
+Use **Item → Missing Prices** to filter ingredients without manual prices by
+profession and recipe level. Quantities assume one craft per recipe in the range.
+Copy the list for market lookup or paste named prices in full kamas to preview and
+save a batch. Saving appends observations to the selected server's history.
+Tal Kasha recipe costs and profit use the owner's legacy observed prices and new
+observations explicitly recorded by signed-in contributors. Game averages, Blair
+benchmarks and other unverified Tal Kasha prices are labeled as estimates. Recipe views flag prices observed more
+than 14 days ago.
 
 In **Currently Selling**, row actions restore the previous scroll position after the
 page refreshes. Checkboxes support selecting individual rows or the full table, then

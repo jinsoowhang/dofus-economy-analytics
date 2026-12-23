@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Missing Prices · Dofus Economy{% endblock %}
+{% block content %}
+  <h1>Missing Prices</h1>
+  {% if saved %}<p role="status">Saved {{ saved }} manual {{ "price" if saved == 1 else "prices" }}.</p>{% endif %}
+  <form method="get" action="/missing-prices" class="recipe-filter-form">
+    <input type="hidden" name="world" value="{{ world.key }}">
+    <label>Profession <input name="profession" value="{{ profession }}" placeholder="All professions"></label>
+    <label>Minimum level <input name="min_level" type="number" min="1" max="200" value="{{ min_level }}" required></label>
+    <label>Maximum level <input name="max_level" type="number" min="1" max="200" value="{{ max_level }}" required></label>
+    <button type="submit">Filter recipes</button>
+  </form>
+  {% if ingredients %}
+    <p>{{ ingredients | length }} ingredients without a manual price. Quantities are for one craft of each matching recipe.</p>
+    <label for="missing-price-list">Ingredients to price</label>
+    <textarea id="missing-price-list" class="bulk-price-text" rows="12" cols="52" readonly>{% for item, quantity in ingredients %}({{ item.display_name }} ×{{ quantity }}) -{{ "\n" }}{% endfor %}</textarea>
+  {% else %}
+    <p>Every catalog ingredient in this recipe range has a manual price.</p>
+  {% endif %}
+  {% include "fragments/bulk_price_form.html" %}
+{% endblock %}

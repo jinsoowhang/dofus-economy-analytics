@@ -46,6 +46,7 @@ class ItemCreate(BaseModel):
 
 
 class PriceObservationCreate(BaseModel):
+    source: Literal["manual", "game_average"] = "manual"
     lot_quantity: int = Field(gt=0)
     total_price: int = Field(gt=0)
     observed_at: datetime
@@ -146,6 +147,7 @@ class SaleListingResponse(BaseModel):
     relisted_at: datetime | None
     date_sold: datetime | None
     price_review_snoozed_until: datetime | None = None
+    recipe_cost_status: str | None = None
 
 
 class ItemSummaryResponse(BaseModel):
@@ -167,6 +169,8 @@ class CurrentPriceResponse(BaseModel):
     recorded_at: datetime
     market_context: str
     source: str = "manual"
+    source_label: str = "Manual"
+    is_estimated: bool = False
 
 
 class PriceObservationResponse(CurrentPriceResponse):
@@ -188,7 +192,9 @@ class RecipeIngredientResponse(BaseModel):
     extended_cost: DecimalString | None
     is_resolved: bool
     price_age_days: int | None = Field(default=None, ge=0)
-    price_status: Literal["Missing price", "Stale price", "Current price"] = "Missing price"
+    price_status: Literal["Missing price", "Estimated price", "Stale price", "Current price"] = (
+        "Missing price"
+    )
 
 
 class RecipeResponse(BaseModel):

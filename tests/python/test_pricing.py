@@ -188,3 +188,34 @@ def test_scoped_latest_prices_exclude_other_items_markets_and_invalidations(sess
     ]
     assert repository.latest_valid_for_market("Dodge", set()) == []
     assert set(PriceService(session, "Dodge").current_for_items([item.id])) == {item.id}
+
+
+def test_estimates_cannot_supply_observed_cost_and_manual_prices_outrank_imports(session, item):
+    estimates = [
+        PriceObservation(
+            item_id=item.id,
+            lot_quantity=1,
+            total_price=900,
+            observed_at=dt(2026, 8, 22),
+            source="game_average",
+            market_context="Dodge",
+        )
+    ]
+    session.add_all(estimates)
+    session.commit()
+    service = PriceService(session, "Dodge")
+    assert service.current_for_item(item.id) is None
+    assert service.current_for_items([item.id]) == {}
+    assert service.current_for_item(item.id, include_estimates=True).is_estimated
+    assert service.current_and_previous_for_items({item.id}) == {}
+
+    manual = make_observation(session, item, total_price=100, observed_at=dt(2026, 8, 20))
+    imported = make_observation(session, item, total_price=300, observed_at=dt(2026, 8, 21))
+    imported.source = "item_cost"
+    session.commit()
+
+    assert service.current_for_item(item.id).observation_uuid == manual.uuid
+    assert service.current_for_items([item.id])[item.id].unit_price == 100
+    comparison = service.current_and_previous_for_items({item.id})[item.id]
+    assert comparison.current.unit_price == 100
+    assert comparison.previous.unit_price == 300

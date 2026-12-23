@@ -1,9 +1,16 @@
 {% set price_in_thousands = detail.recipe is not none %}
 <details id="price-panel" class="collapsible-section" open>
   <summary><h2>Current Price</h2></summary>
-  {% if detail.current_price and detail.current_price.source == 'touch_blair_benchmark' %}
-    <p class="world-benchmark-notice"><strong>Blair benchmark</strong> — Dofus Touch estimate, not a Tal Kasha market observation. Enter your observed price to replace it.</p>
+  {% if detail.current_price %}
+    <p class="section-help">
+      {{ detail.current_price.source_label }} · {{ detail.current_price.market_context }} ·
+      {{ detail.current_price.observed_at.strftime("%Y-%m-%d") }}
+      {% if detail.current_price.is_estimated %}
+        · {{ "{:,}".format(detail.current_price.unit_price) }} kamas per unit estimated
+      {% endif %}
+    </p>
   {% endif %}
+  {% set editable_price = detail.current_price if detail.current_price and not detail.current_price.is_estimated else none %}
   <p class="price-entry-help">{% if price_in_thousands %}Craftable item price in <strong>thousands of kamas</strong>: <strong>77 = 77,000 kamas</strong>.{% else %}Enter the price in <strong>full kamas</strong>: <strong>77 = 77 kamas</strong>.{% endif %} Ingredient Per Unit Price always uses full kamas.</p>
 
   {% if errors %}
@@ -13,7 +20,7 @@
     </div>
   {% endif %}
 
-  {% set current_price_value = form_values.get('current_price', (((detail.current_price.total_price | price_thousands) if price_in_thousands else "{:,}".format(detail.current_price.total_price)) if detail.current_price else '')) %}
+  {% set current_price_value = form_values.get('current_price', (((editable_price.total_price | price_thousands) if price_in_thousands else "{:,}".format(editable_price.total_price)) if editable_price else '')) %}
   <form
     method="post"
     action="/items/{{ detail.uuid }}/price"
@@ -27,7 +34,7 @@
       name="current_price"
       inputmode="{{ 'decimal' if price_in_thousands else 'numeric' }}"
       value="{{ current_price_value }}"
-      data-initial-value="{{ ((detail.current_price.total_price | price_thousands) if price_in_thousands else "{:,}".format(detail.current_price.total_price)) if detail.current_price else '' }}"
+      data-initial-value="{{ ((editable_price.total_price | price_thousands) if price_in_thousands else "{:,}".format(editable_price.total_price)) if editable_price else '' }}"
       placeholder="—"
       title="Click to edit. Press Enter or leave the field to save."
       required
@@ -43,6 +50,7 @@
           <tr>
             <th data-sort-type="date">Date Observed</th>
             <th class="numeric" data-sort-type="number">Price</th>
+            <th data-sort-type="text">Source</th>
             <th data-sort-disabled>Action</th>
           </tr>
         </thead>
@@ -51,6 +59,7 @@
             <tr>
               <td>{{ observation.observed_at.strftime("%Y-%m-%d") }}</td>
               <td class="numeric">{{ "{:,}".format(observation.total_price) }}</td>
+              <td>{{ observation.source_label }}{% if observation.is_estimated %} (estimated){% endif %}</td>
               <td>
                 {% if observation.can_invalidate %}
                 <form

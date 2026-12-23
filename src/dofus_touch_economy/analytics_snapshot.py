@@ -216,14 +216,13 @@ def _read_table(
 ) -> SnapshotTable:
     actual_columns = {row[1] for row in connection.execute(f'PRAGMA table_info("{contract.name}")')}
     expected_columns = {column.name for column in contract.columns}
-    private_columns = (
-        {"owner_id"}
-        if contract.name == "sale_listings"
-        else ({"contributor_id"} if contract.name == "price_observations" else set())
-    )
-    if actual_columns - private_columns != expected_columns:
+    operational_columns = {
+        "sale_listings": {"owner_id"},
+        "price_observations": {"contributor_id", "observed_by_contributor"},
+    }.get(contract.name, set())
+    if actual_columns - operational_columns != expected_columns:
         missing = sorted(expected_columns - actual_columns)
-        unexpected = sorted(actual_columns - expected_columns - private_columns)
+        unexpected = sorted(actual_columns - expected_columns - operational_columns)
         raise ValueError(
             f"{contract.name} schema does not match the analytical contract; "
             f"missing={missing}, unexpected={unexpected}"

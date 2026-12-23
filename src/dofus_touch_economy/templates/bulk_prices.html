@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Bulk Price Entry · Dofus Economy{% endblock %}
+{% block content %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if changes %}
+    <h1>Review price changes</h1>
+    <table>
+      <thead><tr><th>Item</th><th>Previous (kamas per unit)</th><th>New (kamas per unit)</th></tr></thead>
+      <tbody>
+      {% for change in changes %}
+        <tr>
+          <th scope="row">{{ change.item.display_name }}</th>
+          <td>{% if change.previous %}{{ "{:,}".format(change.previous.unit_price) }} · {{ change.previous.source_label }}{% if change.previous.is_estimated %} (estimated){% endif %}{% else %}Missing{% endif %}</td>
+          <td>{{ "{:,}".format(change.kamas) }} · Manual</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <form method="post" action="/missing-prices/entry">
+      <input type="hidden" name="world" value="{{ world.key }}">
+      <input type="hidden" name="preview_token" value="{{ preview_token }}">
+      <textarea name="prices" hidden>{{ pasted }}</textarea>
+      <button type="submit">Save {{ changes | length }} {{ "price" if changes | length == 1 else "prices" }}</button>
+    </form>
+  {% endif %}
+  {% include "fragments/bulk_price_form.html" %}
+  <a href="/missing-prices">Back to Missing Prices</a>
+{% endblock %}

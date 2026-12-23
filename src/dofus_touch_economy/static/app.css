@@ -248,6 +248,12 @@ form .htmx-indicator {
   grid-column: 1 / -1;
 }
 
+.bulk-price-text {
+  box-sizing: border-box;
+  display: block;
+  max-width: 100%;
+}
+
 .sales-filter-form,
 .sales-ranges > div,
 .recipe-filter-form {

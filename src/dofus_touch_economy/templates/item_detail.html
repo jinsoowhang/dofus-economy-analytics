@@ -127,8 +127,9 @@
               ><output for="recipe-craft-quantity">{{ ingredient.quantity }}</output></td>
               <td class="numeric">
                 {% if ingredient.item_uuid %}
+                  {% set editable_price = ingredient.current_price if ingredient.current_price and not ingredient.current_price.is_estimated else none %}
                   {% set is_edited_ingredient = recipe_form_values.get('ingredient_uuid') == ingredient.item_uuid|string %}
-                  {% set ingredient_price_value = recipe_form_values.get('unit_price') if is_edited_ingredient else (("{:,}".format(ingredient.current_price.unit_price)) if ingredient.current_price else '') %}
+                  {% set ingredient_price_value = recipe_form_values.get('unit_price') if is_edited_ingredient else (("{:,}".format(editable_price.unit_price)) if editable_price else '') %}
                   <form
                     method="post"
                     action="/items/{{ detail.uuid }}/recipe-ingredients/{{ ingredient.item_uuid }}/price"
@@ -144,7 +145,7 @@
                       name="unit_price"
                       inputmode="numeric"
                       value="{{ ingredient_price_value }}"
-                      data-initial-value="{{ ("{:,}".format(ingredient.current_price.unit_price)) if ingredient.current_price else '' }}"
+                      data-initial-value="{{ ("{:,}".format(editable_price.unit_price)) if editable_price else '' }}"
                       placeholder="—"
                       title="Click to edit. Press Enter or leave the field to save."
                       required
@@ -163,7 +164,9 @@
               <td
                 class="status"
                 data-sort-value="{{ 0 if ingredient.price_status == 'Missing price' else (1 if ingredient.price_status == 'Stale price' else 2) }}"
-              >{{ ingredient.price_status }}</td>
+              >{{ ingredient.price_status }}{% if ingredient.current_price %}
+                <small>{{ ingredient.current_price.source_label }} · {{ ingredient.current_price.market_context }} · {{ ingredient.current_price.observed_at.strftime("%Y-%m-%d") }}</small>
+              {% endif %}</td>
             </tr>
           {% endfor %}
           </tbody>

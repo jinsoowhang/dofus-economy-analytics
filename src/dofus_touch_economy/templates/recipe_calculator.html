@@ -2,7 +2,7 @@
 {% block title %}Recipe Calculator · Dofus Economy{% endblock %}
 {% block content %}
   <h1>Recipe Calculator</h1>
-  <p class="price-entry-help">Sale Price Each uses <strong>thousands of kamas</strong>: <strong>77 = 77,000 kamas</strong>. Ingredient Per Unit Price uses <strong>full kamas</strong>: 77 = 77 kamas.</p>
+  <p class="price-entry-help">Sale Price Each and Ingredient Per Unit Price use <strong>full kamas</strong>: 77 = 77 kamas.</p>
   <p class="page-description">Select the items and quantities you plan to craft to build one combined ingredient shopping list.</p>
 
   {% if notification %}
@@ -224,7 +224,7 @@
         <summary>Selected craft breakdown</summary>
         <form method="post" action="/recipe-calculator/sales" class="calculator-sales-form">
       <input type="hidden" name="world" value="{{ world.key }}">
-          <input type="hidden" name="price_unit" value="thousands">
+          <input type="hidden" name="price_unit" value="kamas">
           <p class="calculator-sale-help">
             Check the crafts you want to list. Each craft quantity becomes that many
             separate listings at the Sale Price Each. Total Estimated Profit is Sale
@@ -332,14 +332,14 @@
                     </td>
                     <td class="numeric">
                       <label class="visually-hidden" for="calculator-sale-price-{{ item.item_uuid }}">Sale price for each {{ item.display_name }}</label>
-                      <span class="price-entry"><input data-price-thousands aria-description="In thousands of kamas: 77 means 77,000 kamas; 0.5 means 500."
+                      <span class="price-entry"><input aria-description="In full kamas."
                         id="calculator-sale-price-{{ item.item_uuid }}"
                         class="calculator-sale-price"
                         name="sale_price_{{ item.item_uuid }}"
-                        inputmode="decimal"
-                        value="{{ entered_sale_price if entered_sale_price is not none else ((default_sale_price | price_thousands) if default_sale_price is not none else '') }}"
+                        inputmode="numeric"
+                        value="{{ entered_sale_price if entered_sale_price is not none else ("{:,}".format(default_sale_price) if default_sale_price is not none else '') }}"
                         placeholder="—"
-                      ><small>×1,000 kamas</small></span>
+                      ><small>kamas</small></span>
                     </td>
                     <td class="numeric">{{ "{:,}".format(item.recipe_unit_cost) if item.recipe_unit_cost is not none else "—" }}</td>
                     <td
@@ -376,4 +376,4 @@
     </section>
   {% endif %}
 {% endblock %}
-{% block scripts %}<script src="/static/recipe-calculator.js?v=20261010-profession-order" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/recipe-calculator.js?v=20261223-full-kamas" defer></script>{% endblock %}

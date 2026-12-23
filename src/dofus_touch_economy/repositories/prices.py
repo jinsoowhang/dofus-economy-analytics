@@ -5,21 +5,26 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from dofus_touch_economy.models import PriceObservation
+from dofus_touch_economy.price_sources import estimated_price_clause, price_source_rank
 
 
 class PriceRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def latest_valid(self, item_id: int, market_context: str) -> PriceObservation | None:
+    def latest_valid(
+        self, item_id: int, market_context: str, *, include_estimates: bool = False
+    ) -> PriceObservation | None:
         statement = (
             select(PriceObservation)
             .where(
                 PriceObservation.item_id == item_id,
                 PriceObservation.market_context == market_context,
                 PriceObservation.invalidated_at.is_(None),
+                *([] if include_estimates else [~estimated_price_clause()]),
             )
             .order_by(
+                price_source_rank(),
                 PriceObservation.observed_at.desc(),
                 PriceObservation.recorded_at.desc(),
                 PriceObservation.id.desc(),
@@ -29,7 +34,11 @@ class PriceRepository:
         return self._session.scalar(statement)
 
     def latest_valid_for_market(
-        self, market_context: str, item_ids: set[int] | None = None
+        self,
+        market_context: str,
+        item_ids: set[int] | None = None,
+        *,
+        include_estimates: bool = False,
     ) -> list[PriceObservation]:
         if item_ids == set():
             return []
@@ -40,6 +49,7 @@ class PriceRepository:
                 .over(
                     partition_by=PriceObservation.item_id,
                     order_by=(
+                        price_source_rank(),
                         PriceObservation.observed_at.desc(),
                         PriceObservation.recorded_at.desc(),
                         PriceObservation.id.desc(),
@@ -50,6 +60,7 @@ class PriceRepository:
             .where(
                 PriceObservation.market_context == market_context,
                 PriceObservation.invalidated_at.is_(None),
+                *([] if include_estimates else [~estimated_price_clause()]),
                 *([] if item_ids is None else [PriceObservation.item_id.in_(item_ids)]),
             )
             .subquery()
@@ -76,6 +87,7 @@ class PriceRepository:
                 .over(
                     partition_by=PriceObservation.item_id,
                     order_by=(
+                        price_source_rank(),
                         PriceObservation.observed_at.desc(),
                         PriceObservation.recorded_at.desc(),
                         PriceObservation.id.desc(),
@@ -87,6 +99,7 @@ class PriceRepository:
                 PriceObservation.item_id.in_(item_ids),
                 PriceObservation.market_context == market_context,
                 PriceObservation.invalidated_at.is_(None),
+                ~estimated_price_clause(),
             )
             .subquery()
         )

@@ -204,7 +204,7 @@ class CatalogService:
         if item is None:
             raise ItemNotFound(str(item_uuid))
 
-        current_price = self._prices.current_for_item(item.id)
+        current_price = self._prices.current_for_item(item.id, include_estimates=True)
         active_sale_count, sold_sale_count = self._sales.counts_for_item(item.id)
         recipe_response = None
         metrics_response = None
@@ -224,10 +224,12 @@ class CatalogService:
                 ingredient_current = (
                     None
                     if ingredient.item_id is None
-                    else self._prices.current_for_item(ingredient.item_id)
+                    else self._prices.current_for_item(ingredient.item_id, include_estimates=True)
                 )
                 ingredient_unit_price = (
-                    None if ingredient_current is None else ingredient_current.unit_price
+                    None
+                    if ingredient_current is None or ingredient_current.is_estimated
+                    else ingredient_current.unit_price
                 )
                 ingredient_prices.append(
                     IngredientPrice(
@@ -264,7 +266,9 @@ class CatalogService:
                     )
                 )
             recipe_metrics = calculate_recipe_metrics(
-                crafted_item_price=None if current_price is None else current_price.unit_price,
+                crafted_item_price=None
+                if current_price is None or current_price.is_estimated
+                else current_price.unit_price,
                 ingredients=ingredient_prices,
             )
             batch = recipe.source_record.import_batch

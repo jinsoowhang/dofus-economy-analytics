@@ -12,6 +12,11 @@ from sqlalchemy.orm import Session, selectinload
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListing
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.price_sources import (
+    OBSERVED_PRICE_SOURCES,
+    estimated_price_clause,
+    price_source_rank,
+)
 from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.repositories.catalog import CatalogRepository
 from dofus_touch_economy.repositories.sales import SalesRepository
@@ -26,6 +31,7 @@ from dofus_touch_economy.services.pricing import (
     IngredientPrice,
     PriceService,
     calculate_recipe_metrics,
+    price_freshness,
     unit_price,
 )
 
@@ -835,6 +841,7 @@ class SalesService:
             observed_at=observed_at,
             market_context=self._market_context,
             source=source,
+            observed_by_contributor=source in OBSERVED_PRICE_SOURCES,
         )
         self._session.add(observation)
         self._session.flush()
@@ -967,7 +974,8 @@ class SalesService:
 
     def _responses(self, listings: list[SaleListing]) -> list[SaleListingResponse]:
         active_listings = [listing for listing in listings if listing.date_sold is None]
-        current_costs = self._recipe_costs(active_listings)
+        current_status: dict[int, str] = {}
+        current_costs = self._recipe_costs(active_listings, status_by_item=current_status)
         sold_without_snapshot = [
             listing
             for listing in listings
@@ -993,11 +1001,16 @@ class SalesService:
                         else _trim_decimal(listing.recipe_cost_at_sale)
                     )
                 ),
+                recipe_cost_status=current_status.get(listing.item_id)
+                if listing.date_sold is None
+                else None,
             )
             for listing in listings
         ]
 
-    def _recipe_costs(self, listings: list[SaleListing]) -> dict[int, Decimal | None]:
+    def _recipe_costs(
+        self, listings: list[SaleListing], *, status_by_item: dict[int, str] | None = None
+    ) -> dict[int, Decimal | None]:
         crafted_item_ids = {listing.item_id for listing in listings}
         if not crafted_item_ids:
             return {}
@@ -1024,7 +1037,7 @@ class SalesService:
             if ingredient.item_id is not None
         }
         current_prices = PriceService(self._session, self._market_context).current_for_items(
-            list(ingredient_item_ids)
+            list(ingredient_item_ids), include_estimates=status_by_item is not None
         )
         costs: dict[int, Decimal | None] = {}
         for item_id in crafted_item_ids:
@@ -1032,22 +1045,34 @@ class SalesService:
             if recipe is None:
                 costs[item_id] = None
                 continue
-            metrics = calculate_recipe_metrics(
-                crafted_item_price=None,
-                ingredients=[
+            ingredient_prices = []
+            statuses = set()
+            for ingredient in recipe.ingredients:
+                price = current_prices.get(ingredient.item_id) if ingredient.item_id else None
+                ingredient_prices.append(
                     IngredientPrice(
                         quantity=ingredient.quantity,
-                        unit_price=(
-                            None
-                            if ingredient.item_id is None
-                            or ingredient.item_id not in current_prices
-                            else current_prices[ingredient.item_id].unit_price
-                        ),
+                        unit_price=price.unit_price
+                        if price is not None and not price.is_estimated
+                        else None,
                     )
-                    for ingredient in recipe.ingredients
-                ],
-            )
-            costs[item_id] = metrics.recipe_cost
+                )
+                if status_by_item is not None:
+                    statuses.add(price_freshness(price, datetime.now(UTC))[1])
+            costs[item_id] = calculate_recipe_metrics(None, ingredient_prices).recipe_cost
+            if status_by_item is not None:
+                status_by_item[item_id] = (
+                    " · ".join(
+                        label
+                        for status, label in (
+                            ("Missing price", "Missing prices"),
+                            ("Estimated price", "Estimated prices excluded"),
+                            ("Stale price", "Stale prices"),
+                        )
+                        if status in statuses
+                    )
+                    or "Complete"
+                )
         return costs
 
     def _recipe_costs_at(
@@ -1097,9 +1122,11 @@ class SalesService:
                     PriceObservation.item_id.in_(ingredient_item_ids),
                     PriceObservation.market_context == self._market_context,
                     PriceObservation.invalidated_at.is_(None),
+                    ~estimated_price_clause(),
                 )
                 .order_by(
                     PriceObservation.item_id,
+                    price_source_rank().desc(),
                     PriceObservation.observed_at,
                     PriceObservation.recorded_at,
                     PriceObservation.id,
@@ -1153,7 +1180,9 @@ def _trim_decimal(value: Decimal) -> Decimal:
     return value.quantize(Decimal(1)) if value == value.to_integral() else value.normalize()
 
 
-def _response(listing: SaleListing, recipe_cost: Decimal | None) -> SaleListingResponse:
+def _response(
+    listing: SaleListing, recipe_cost: Decimal | None, *, recipe_cost_status: str | None = None
+) -> SaleListingResponse:
     profit = (
         None
         if listing.asking_price is None or recipe_cost is None
@@ -1175,6 +1204,7 @@ def _response(listing: SaleListing, recipe_cost: Decimal | None) -> SaleListingR
         icon_url=_icon_url(listing.item),
         asking_price=listing.asking_price,
         recipe_cost=recipe_cost,
+        recipe_cost_status=recipe_cost_status,
         profit=profit,
         selling_started_at=selling_started_at,
         relisted_at=relisted_at,

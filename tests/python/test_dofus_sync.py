@@ -19,10 +19,11 @@ from dofus_touch_economy.models import (
     SourceRecord,
 )
 from dofus_touch_economy.recipe_audit import audit_recipes
-from dofus_touch_economy.schemas import ItemCreate, PriceObservationCreate
+from dofus_touch_economy.schemas import ItemCreate, PriceObservationCreate, SaleListingCreate
 from dofus_touch_economy.services.catalog import CatalogItemConflict, CatalogService
 from dofus_touch_economy.services.pricing import PriceService
-from dofus_touch_economy.services.recipes import RecipeCatalogService
+from dofus_touch_economy.services.recipes import RecipeCalculatorService, RecipeCatalogService
+from dofus_touch_economy.services.sales import SalesService
 
 
 @pytest.fixture
@@ -159,7 +160,9 @@ def test_benchmarks_are_labeled_idempotent_and_never_override_pc_observations(
         assert seed_touch_benchmarks(session_factory, pc_factory, "Dodge") == 0
         with pc_factory() as session:
             item = session.scalar(select(Item).where(Item.identity_category == "dofus:1"))
-            benchmark = PriceService(session, "Tal Kasha").current_for_item(item.id)
+            benchmark = PriceService(session, "Tal Kasha").current_for_item(
+                item.id, include_estimates=True
+            )
             assert benchmark.source == BENCHMARK_SOURCE
             assert benchmark.unit_price == 30
             assert benchmark.lot_quantity == 10
@@ -239,3 +242,74 @@ def test_teckium_audit_compares_recipe_levels_ingredient_names_and_quantities(
         assert difference["reference"]["ingredients"] == (
             {"item_identity": "dofus:1", "name": "Other Synthetic Ore", "quantity": 4},
         )
+
+
+def test_pc_estimates_stay_out_of_craft_and_listing_profit(session_factory, pc_release):
+    sync_dofus_release(session_factory, pc_release)
+    with session_factory() as session:
+        ore = session.scalar(select(Item).where(Item.identity_category == "dofus:1"))
+        ring = session.scalar(select(Item).where(Item.identity_category == "dofus:2"))
+        PriceService(session, "Tal Kasha").record(
+            ore.uuid,
+            PriceObservationCreate(
+                lot_quantity=1,
+                total_price=25,
+                source="game_average",
+                observed_at=datetime.now(UTC),
+            ),
+        )
+        session.add(
+            PriceObservation(
+                item=ore,
+                lot_quantity=1,
+                total_price=505,
+                market_context="Tal Kasha",
+                source="imported",
+                observed_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+        with session_factory(info={"owner_id": "another-user"}) as peer_session:
+            peer_session.add(
+                PriceObservation(
+                    item_id=ore.id,
+                    lot_quantity=1,
+                    total_price=450,
+                    market_context="Tal Kasha",
+                    source="manual",
+                    observed_at=datetime.now(UTC),
+                )
+            )
+            peer_session.commit()
+        catalog = CatalogService(session, "Tal Kasha")
+        recipes = RecipeCatalogService(session, "Tal Kasha")
+        assert not recipes.missing_manual_prices(
+            profession="Jeweller", minimum_level=1, maximum_level=149
+        )
+        assert recipes.missing_manual_prices(
+            profession="Jeweller", minimum_level=150, maximum_level=150
+        ) == [(ore, 3)]
+        assert not recipes.missing_manual_prices(
+            profession="Shoemaker", minimum_level=1, maximum_level=200
+        )
+        detail = catalog.detail(ring.uuid)
+        assert detail.recipe.ingredients[0].price_status == "Estimated price"
+        assert not detail.metrics.is_complete
+        calculator = RecipeCalculatorService(session, "Tal Kasha").calculate({ring.uuid: 1})
+        assert calculator.total_cost is None
+        assert calculator.ingredients[0].price_status == "Estimated price"
+
+        sales = SalesService(session, "Tal Kasha")
+        listing = sales.start(SaleListingCreate(item_uuid=ring.uuid, asking_price=1234))
+        assert listing.recipe_cost_status == "Estimated prices excluded"
+        assert listing.recipe_cost is None and listing.profit is None
+        assert sales.mark_sold(listing.uuid).recipe_cost is None
+
+        PriceService(session, "Tal Kasha").record(
+            ore.uuid,
+            PriceObservationCreate(lot_quantity=1, total_price=40, observed_at=datetime.now(UTC)),
+        )
+        assert not recipes.missing_manual_prices(
+            profession="Jeweller", minimum_level=150, maximum_level=150
+        )
+        assert catalog.detail(ring.uuid).metrics.recipe_cost == 120

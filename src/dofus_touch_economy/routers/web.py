@@ -28,6 +28,7 @@ from dofus_touch_economy.schemas import (
     SaleListingCreate,
     SalePriceUpdate,
 )
+from dofus_touch_economy.services.bulk_prices import BulkPriceService
 from dofus_touch_economy.services.catalog import (
     CatalogItemConflict,
     CatalogItemExcluded,
@@ -1359,10 +1360,7 @@ def _parse_recipe_calculator_sales(
                 )
             )
         except ValidationError:
-            errors.append(
-                "Enter a positive sale price in thousands (77 = 77,000 kamas) "
-                f"for {choice.display_name}."
-            )
+            errors.append(f"Enter a positive sale price in full kamas for {choice.display_name}.")
             continue
         commands.extend(command for _ in range(quantity))
     return commands, selected_item_uuids, sale_prices, errors
@@ -2733,6 +2731,61 @@ async def update_item_search_current_price(
         url=f"/items?{urlencode(parameters, doseq=True)}#item-results",
         status_code=303,
     )
+
+
+@router.get("/missing-prices", response_class=HTMLResponse)
+def missing_prices_page(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    profession: Annotated[str, Query(max_length=100)] = "",
+    min_level: Annotated[int, Query(ge=1, le=200)] = 1,
+    max_level: Annotated[int, Query(ge=1, le=200)] = 60,
+    saved: Annotated[int | None, Query(ge=1, le=500)] = None,
+) -> HTMLResponse:
+    if min_level > max_level:
+        raise HTTPException(422, "Minimum level must be at most the maximum level.")
+    service = RecipeCatalogService(session, settings.market_context)
+    ingredients = service.missing_manual_prices(
+        profession=profession, minimum_level=min_level, maximum_level=max_level
+    )
+    return templates.TemplateResponse(
+        request,
+        "missing_prices.html",
+        context={
+            "active_tab": "missing_prices",
+            "ingredients": ingredients,
+            "profession": profession,
+            "min_level": min_level,
+            "max_level": max_level,
+            "saved": saved,
+        },
+    )
+
+
+@router.post("/missing-prices/entry", response_model=None)
+async def enter_bulk_prices(
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> HTMLResponse | RedirectResponse:
+    form = await request.form()
+    pasted = str(form.get("prices", ""))
+    token = str(form.get("preview_token", ""))
+    service = BulkPriceService(session, settings.market_context)
+    context = {"active_tab": "missing_prices", "pasted": pasted}
+    try:
+        if token:
+            saved = service.save(pasted, token)
+            return RedirectResponse(f"/missing-prices?saved={saved}", status_code=303)
+        changes, preview_token = service.preview(pasted)
+        context.update(changes=changes, preview_token=preview_token)
+    except ValueError as error:
+        context["error"] = str(error)
+        return templates.TemplateResponse(
+            request, "bulk_prices.html", context=context, status_code=422
+        )
+    return templates.TemplateResponse(request, "bulk_prices.html", context=context)
 
 
 @router.get("/price-priorities", response_class=HTMLResponse)

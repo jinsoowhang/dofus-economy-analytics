@@ -29,3 +29,37 @@
 - `./scripts/check.sh` passed with 519 Python tests, 9 dbt seeds, 126 dbt
   build and test nodes, plus lint, formatting, compilation and public-file
   checks.
+
+## Hosted rollout and price quality
+
+- Muse verified Chafeerce Belt and Pippin Bloopts on hosted Tal Kasha after
+  deployment of 3.8.4.9. The hosted release sync appended catalog and recipe
+  records. A concurrent manual price entry triggered the first deployment's
+  exact row-count guard. Verified all earlier records were present before
+  retrying with an append-aware check. Authenticated item pages and APIs also
+  verified Earthquake Shard. Both world backups passed integrity checks.
+- Current cost and profit calculations exclude explicit game averages and
+  Touch benchmarks. Tal Kasha also excludes unverified imports and legacy
+  non-owner entries. New observations can be confirmed by their recorded
+  contributor without relabeling old data. The hosted source inventory had
+  owner-attributed manual and completed-sale observations only. Added migration
+  0013 to retain contributor confirmation without changing existing values.
+- Missing Prices groups by normalized name, filters by profession and required
+  level, and displays the summed quantity for one of each matching recipe.
+  Bulk entry accepts full kamas, previews the changes, and appends a single
+  atomic batch only if the preview is still current. Sales Activity, Price
+  Review and the calculator submit full kamas. Legacy marked forms remain
+  compatible.
+- Chromium at 1440 and 390 pixels exercised preview, save, and full-kama
+  listing creation with synthetic records. Focused tests cover world
+  isolation, legacy estimates, source priorities and price changes between
+  preview and save.
+- Deployed the price-quality app after integrity-checking both backups. Both
+  hosted databases migrated to 0013. Compared preexisting listing and price
+  values with the backups and found zero changes. Authenticated Missing Prices
+  and listing pages worked on both worlds. Public requests returned 200 for
+  Home, 302 for Missing Prices, and 401 for the API without a login. The new
+  confirmation field stays operational and off the analytical snapshot.
+- Full `./scripts/check.sh` passed with 523 Python tests, 9 seeds, and 126
+  dbt build and test nodes. Chromium also verified the calculator's full-kama
+  projected-sales calculation.

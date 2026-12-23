@@ -6,7 +6,7 @@
     {% if request.app.state.settings.accounts_enabled %}<meta name="htmx-config" content='{"historyCacheSize":0}'>{% endif %}
     <title>{% block title %}Dofus Economy{% endblock %} · {{ world.game_label }} · {{ world.server }}</title>
     <script src="{{ '/theme.js' if request.app.state.settings.public_origin else '/static/theme.js' }}?v=20261020"></script>
-    <link rel="stylesheet" href="/static/app.css?v=20261222-sales-search">
+    <link rel="stylesheet" href="/static/app.css?v=20261223-price-quality">
     <script src="/static/htmx.min.js" defer></script>
     <script src="/static/world-selection.js?v=20261223-form-action" defer></script>
     <script src="/static/table-sort.js?v=20260909-recipe-order" defer></script>
@@ -24,7 +24,7 @@
           <a href="/" class="site-tab{% if active_tab == 'home' %} is-active{% endif %}"{% if active_tab == 'home' %} aria-current="page"{% endif %}>Home</a>
           <details class="site-menu">
             <summary
-              class="site-tab{% if active_tab in ['items', 'price_priorities', 'recipes', 'recipe_calculator'] %} is-active{% endif %}"
+              class="site-tab{% if active_tab in ['items', 'price_priorities', 'missing_prices', 'recipes', 'recipe_calculator'] %} is-active{% endif %}"
             >
               <span>Item</span>
               <span class="site-menu-caret" aria-hidden="true">&#9662;</span>
@@ -40,6 +40,7 @@
                 class="site-submenu-link{% if active_tab == 'price_priorities' %} is-active{% endif %}"
                 {% if active_tab == "price_priorities" %}aria-current="page"{% endif %}
               >Price Priorities</a>
+              <a href="/missing-prices" class="site-submenu-link"{% if active_tab == 'missing_prices' %} aria-current="page"{% endif %}>Missing Prices</a>
               <a
                 href="/recipe-calculator"
                 class="site-submenu-link{% if active_tab == 'recipe_calculator' %} is-active{% endif %}"

@@ -1,0 +1,9 @@
+<section>
+  <h2>Bulk price entry</h2>
+  <form method="post" action="/missing-prices/entry">
+    <input type="hidden" name="world" value="{{ world.key }}">
+    <label for="bulk-price-entry">One item per line in full kamas, such as Item Name - 1234</label>
+    <textarea id="bulk-price-entry" class="bulk-price-text" name="prices" rows="8" cols="52" required>{{ pasted | default('') }}</textarea>
+    <button type="submit">Preview changes</button>
+  </form>
+</section>

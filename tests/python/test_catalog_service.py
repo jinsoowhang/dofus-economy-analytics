@@ -376,7 +376,7 @@ def test_recipe_ingredient_price_freshness_uses_calendar_days(
             PriceObservationCreate(
                 lot_quantity=1,
                 total_price=20,
-                observed_at=as_of - timedelta(days=7),
+                observed_at=as_of - timedelta(days=15),
             ),
         )
 
@@ -390,7 +390,7 @@ def test_recipe_ingredient_price_freshness_uses_calendar_days(
         for ingredient in detail.recipe.ingredients
     }
     assert freshness["Synthetic Ore"] == (0, "Current price")
-    assert freshness["Synthetic Fiber"] == (7, "Stale price")
+    assert freshness["Synthetic Fiber"] == (15, "Stale price")
 
 
 def test_price_command_requires_timezone() -> None:

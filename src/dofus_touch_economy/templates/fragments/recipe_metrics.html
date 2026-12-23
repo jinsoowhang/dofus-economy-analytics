@@ -1,7 +1,11 @@
 <details id="recipe-metrics" class="collapsible-section" open{% if oob|default(false) %} hx-swap-oob="true"{% endif %}>
   <summary><h2>Crafting Metrics</h2></summary>
   {% if detail.recipe %}
+    {% set missing = detail.recipe.ingredients | selectattr('price_status', 'equalto', 'Missing price') | map(attribute='display_name') | list %}
+    {% set estimates = detail.recipe.ingredients | selectattr('price_status', 'equalto', 'Estimated price') | map(attribute='display_name') | list %}
+    {% set stale = detail.recipe.ingredients | selectattr('price_status', 'equalto', 'Stale price') | map(attribute='display_name') | list %}
     {% if detail.metrics.is_complete %}
+      <p class="metric-message">Complete{% if stale %} · Stale prices for {{ stale | join(', ') }}{% endif %}</p>
       <div class="crafting-metrics-grid">
         <div class="crafting-metric">
           <span>Recipe Cost</span>
@@ -22,6 +26,9 @@
       </div>
     {% else %}
       <p class="metric-message">Recipe cost is incomplete.</p>
+      {% if missing %}<p>Missing prices for {{ missing | join(', ') }}</p>{% endif %}
+      {% if estimates %}<p>Estimated prices excluded for {{ estimates | join(', ') }}</p>{% endif %}
+      {% if stale %}<p>Stale prices for {{ stale | join(', ') }}</p>{% endif %}
     {% endif %}
   {% else %}
     <p class="metric-message">No recipe is available for this item.</p>

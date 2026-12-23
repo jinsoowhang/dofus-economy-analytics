@@ -66,7 +66,7 @@ def test_web_price_endpoints_store_kamas_once(client, session_factory, catalog_i
         assert len(list(session.scalars(select(PriceObservation)))) == 1
 
 
-def test_relist_thousands_and_canonical_suggestions(client, session_factory, catalog_item):
+def test_relist_full_kamas_and_legacy_thousands(client, session_factory, catalog_item):
     with session_factory() as session:
         listing = SaleListing(
             item_id=catalog_item.id,
@@ -78,11 +78,11 @@ def test_relist_thousands_and_canonical_suggestions(client, session_factory, cat
         session.commit()
         listing_uuid = listing.uuid
     page = client.get("/sales/price-review")
-    assert 'value="thousands"' in page.text
-    assert "77 = 77,000 kamas" in page.text
+    assert 'name="price_unit" value="kamas"' in page.text
+    assert "In full kamas" in page.text
     response = client.post(
         f"/sales/price-review/{listing_uuid}/price",
-        data={"asking_price": "77", "price_unit": "thousands"},
+        data={"asking_price": "77,000", "price_unit": "kamas"},
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -111,9 +111,7 @@ def test_relist_thousands_and_canonical_suggestions(client, session_factory, cat
         assert session.scalar(select(SaleListing.asking_price)) == 74000
 
 
-def test_calculator_uses_thousands_and_recipe_ingredient_uses_full_kamas(
-    client, session_factory, fixture_dir
-):
+def test_calculator_and_recipe_ingredient_use_full_kamas(client, session_factory, fixture_dir):
     ImportService(session_factory, market_context="Dodge").import_files(
         fixture_dir / "item_cost_valid.csv", fixture_dir / "item_recipes_valid.csv"
     )
@@ -132,8 +130,8 @@ def test_calculator_uses_thousands_and_recipe_ingredient_uses_full_kamas(
             "sale_item_uuid": str(craft),
             "selected_item_uuid": str(craft),
             f"quantity_{craft}": "2",
-            f"sale_price_{craft}": "77",
-            "price_unit": "thousands",
+            f"sale_price_{craft}": "77,000",
+            "price_unit": "kamas",
         },
         follow_redirects=False,
     )

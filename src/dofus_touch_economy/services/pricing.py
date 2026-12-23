@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation
+from dofus_touch_economy.price_sources import OBSERVED_PRICE_SOURCES, is_estimated_price
 from dofus_touch_economy.repositories.prices import PriceRepository
 from dofus_touch_economy.schemas import (
     CurrentPriceResponse,
@@ -29,7 +30,7 @@ class ObservationConflict(RuntimeError):
     pass
 
 
-PriceStatus = Literal["Missing price", "Stale price", "Current price"]
+PriceStatus = Literal["Missing price", "Estimated price", "Stale price", "Current price"]
 
 
 @dataclass(frozen=True)
@@ -87,7 +88,9 @@ def price_freshness(
     observed_at = current_price.observed_at.astimezone(UTC)
     reference_time = as_of if as_of.tzinfo is not None else as_of.replace(tzinfo=UTC)
     age_days = max((reference_time.astimezone(UTC).date() - observed_at.date()).days, 0)
-    return age_days, "Stale price" if age_days >= 7 else "Current price"
+    if current_price.is_estimated:
+        return age_days, "Estimated price"
+    return age_days, "Stale price" if age_days > 14 else "Current price"
 
 
 class PriceService:
@@ -113,6 +116,8 @@ class PriceService:
             observed_at=command.observed_at.astimezone(UTC),
             market_context=self._market_context,
             note=note,
+            source=command.source,
+            observed_by_contributor=command.source == "manual",
         )
         self._session.add(observation)
         self._session.commit()
@@ -172,18 +177,24 @@ class PriceService:
         self._session.commit()
         return count
 
-    def current_for_item(self, item_id: int) -> CurrentPriceResponse | None:
-        observation = self._repository.latest_valid(item_id, self._market_context)
+    def current_for_item(
+        self, item_id: int, *, include_estimates: bool = False
+    ) -> CurrentPriceResponse | None:
+        observation = self._repository.latest_valid(
+            item_id, self._market_context, include_estimates=include_estimates
+        )
         return None if observation is None else _current_price_response(observation)
 
-    def current_for_items(self, item_ids: list[int]) -> dict[int, CurrentPriceResponse]:
+    def current_for_items(
+        self, item_ids: list[int], *, include_estimates: bool = False
+    ) -> dict[int, CurrentPriceResponse]:
         if not item_ids:
             return {}
         requested_ids = set(item_ids)
         return {
             observation.item_id: _current_price_response(observation)
             for observation in self._repository.latest_valid_for_market(
-                self._market_context, requested_ids
+                self._market_context, requested_ids, include_estimates=include_estimates
             )
         }
 
@@ -238,6 +249,22 @@ def _current_price_response(observation: PriceObservation) -> CurrentPriceRespon
         recorded_at=_as_utc(observation.recorded_at),
         market_context=observation.market_context,
         source=observation.source,
+        is_estimated=is_estimated_price(observation),
+        source_label=(
+            "Blair benchmark"
+            if observation.source == "touch_blair_benchmark"
+            else "Game average"
+            if observation.source == "game_average"
+            else "Manual"
+            if observation.source == "manual"
+            else "Manual (estimated date)"
+            if observation.source == "manual_estimated_date"
+            else "Observed sale"
+            if observation.source == "sale_completed"
+            else "Observed screenshot"
+            if observation.source in OBSERVED_PRICE_SOURCES
+            else "Imported"
+        ),
     )
 
 

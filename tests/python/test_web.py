@@ -337,7 +337,7 @@ def test_sales_page_adds_and_completes_a_listing(client, session_factory, catalo
     active_page = client.get(created.headers["location"])
     assert "Sale listing has been added." in active_page.text
     assert catalog_item.display_name in active_page.text
-    assert 'value="50"' in active_page.text
+    assert 'value="50,000"' in active_page.text
     assert "1 active · Total Price: 50,000" in active_page.text
     assert f'aria-label="Duplicate sale row for {catalog_item.display_name}"' in active_page.text
     assert f'aria-label="Mark {catalog_item.display_name} as sold"' in active_page.text
@@ -354,7 +354,7 @@ def test_sales_page_adds_and_completes_a_listing(client, session_factory, catalo
     assert '<details class="sales-ranges">' in active_page.text
     assert "Add your first listing here." not in active_page.text
     assert '<button type="submit">Update</button>' not in active_page.text
-    assert 'data-initial-value="50"' in active_page.text
+    assert 'data-initial-value="50,000"' in active_page.text
     assert "Press Enter or leave the field to save." in active_page.text
     assert "Lot quantity" not in active_page.text
     assert 'name="lot_quantity"' not in active_page.text
@@ -503,8 +503,8 @@ def test_sales_page_duplicates_and_reprices_a_listing(
     )
     page = client.get(repriced.headers["location"])
     assert "Sale price has been updated." in page.text
-    assert 'value="50"' in page.text
-    assert 'value="45"' in page.text
+    assert 'value="50,000"' in page.text
+    assert 'value="45,000"' in page.text
     assert "2 active" in page.text
 
 
@@ -1086,7 +1086,7 @@ def test_sales_show_recipe_cost_profit_and_four_chart_series(
     assert 'name="profit"' not in response.text
     active_section, sold_section = response.text.split("<h2>Sold History</h2>")
     active_section = active_section.split("<h2>Currently Selling</h2>", maxsplit=1)[1]
-    assert active_section.index('value="5"') < active_section.index('value="4"')
+    assert active_section.index('value="5,000"') < active_section.index('value="4,000"')
     assert active_section.count(">3,500</td>") == 2
     assert ">1,500</td>" in active_section
     assert ">500</td>" in active_section
@@ -1136,8 +1136,8 @@ def test_sales_show_recipe_cost_profit_and_four_chart_series(
         params={"status": "active", "min_profit": "1000"},
     )
     active_section = filtered.text.split("<h2>Currently Selling</h2>", maxsplit=1)[1]
-    assert 'value="5"' in active_section
-    assert 'value="4"' not in active_section
+    assert 'value="5,000"' in active_section
+    assert 'value="4,000"' not in active_section
 
 
 def test_recipes_page_filters_sorts_and_links_to_item_detail(
@@ -2102,10 +2102,7 @@ def test_recipe_calculator_selects_multiple_items_and_renders_shopping_list(
     )
 
     assert invalid_sales.status_code == 422
-    assert (
-        "Enter a positive sale price in thousands (77 = 77,000 kamas) for Beta Ring."
-        in invalid_sales.text
-    )
+    assert "Enter a positive sale price in full kamas for Beta Ring." in invalid_sales.text
     assert invalid_sales.text.count('class="calculator-sale-checkbox"') == 2
     assert invalid_sales.text.count("checked") >= 4
     assert re.search(
@@ -2894,7 +2891,9 @@ def test_recipe_unit_price_edit_updates_history_without_starting_sale(
     assert '<output for="recipe-craft-quantity">2,500</output>' in updated_page.text
     assert "Last Updated (Days)" in updated_page.text
     assert re.search(r'<td class="numeric">\s*0\s*</td>', updated_page.text)
-    assert re.search(r'<td\s+class="status".*?>Current price</td>', updated_page.text, re.DOTALL)
+    assert re.search(
+        r'<td\s+class="status".*?>Current price\s*<small>Manual', updated_page.text, re.DOTALL
+    )
     assert "Price missing" not in updated_page.text
     assert ">Priced<" not in updated_page.text
 

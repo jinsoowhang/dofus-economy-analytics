@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -13,8 +14,16 @@ from dofus_touch_economy.catalog_scope import (
     TOUCH_CATALOG_EXCLUDED,
     active_catalog_item_clause,
 )
-from dofus_touch_economy.models import Item, Recipe, RecipeIngredient, SaleListing, SourceRecord
+from dofus_touch_economy.models import (
+    Item,
+    PriceObservation,
+    Recipe,
+    RecipeIngredient,
+    SaleListing,
+    SourceRecord,
+)
 from dofus_touch_economy.normalization import format_item_display_name, normalize_item_name
+from dofus_touch_economy.price_sources import MANUAL_PRICE_SOURCES, estimated_price_clause
 from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.services.pricing import (
     IngredientPrice,
@@ -312,6 +321,7 @@ class _CatalogRecipe:
 class RecipeCatalogService:
     def __init__(self, session: Session, market_context: str) -> None:
         self._session = session
+        self._market_context = market_context
         self._prices = PriceService(session, market_context)
 
     def browse(
@@ -536,6 +546,34 @@ class RecipeCatalogService:
             ),
             professions=available_professions,
         )
+
+    def missing_manual_prices(
+        self, *, profession: str, minimum_level: int, maximum_level: int
+    ) -> list[tuple[Item, int]]:
+        quantities: Counter[int] = Counter()
+        for recipe in _latest_recipe_catalog(
+            self._session,
+            professions=(profession,) if profession else (),
+            maximum_level=maximum_level,
+        ):
+            level = recipe_profession_level(recipe)
+            if level is None or level < minimum_level:
+                continue
+            for item_id, _, quantity in recipe.ingredients:
+                if item_id is not None:
+                    quantities[item_id] += quantity
+        priced = select(PriceObservation.item_id).where(
+            PriceObservation.market_context == self._market_context,
+            PriceObservation.source.in_(MANUAL_PRICE_SOURCES),
+            ~estimated_price_clause(),
+            PriceObservation.invalidated_at.is_(None),
+        )
+        items = self._session.scalars(
+            select(Item)
+            .where(Item.id.in_(quantities), Item.id.not_in(priced))
+            .order_by(Item.normalized_name, Item.id)
+        )
+        return [(item, quantities[item.id]) for item in items]
 
     def price_priorities(self, *, limit: int = 100) -> PricePriorityReport:
         if limit < 1:
@@ -1048,7 +1086,9 @@ class RecipeCalculatorService:
             for ingredient in recipe.ingredients
             if ingredient.item_id is not None
         }
-        current_prices = self._prices.current_for_items(list(ingredient_item_ids))
+        current_prices = self._prices.current_for_items(
+            list(ingredient_item_ids), include_estimates=True
+        )
 
         selected_items: list[RecipeCalculatorSelectedItem] = []
         accumulated_ingredients: dict[tuple[UUID, str, object], _IngredientAccumulator] = {}
@@ -1064,7 +1104,9 @@ class RecipeCalculatorService:
                     quantity=ingredient.quantity,
                     unit_price=(
                         None
-                        if ingredient.item_id is None or ingredient.item_id not in current_prices
+                        if ingredient.item_id is None
+                        or ingredient.item_id not in current_prices
+                        or current_prices[ingredient.item_id].is_estimated
                         else current_prices[ingredient.item_id].unit_price
                     ),
                 )
@@ -1110,7 +1152,11 @@ class RecipeCalculatorService:
                     icon_url = _icon_url(ingredient.item)
                     unit_weight = ingredient.item.weight
                     current_price = current_prices.get(ingredient.item_id)
-                    unit_price = None if current_price is None else current_price.unit_price
+                    unit_price = (
+                        None
+                        if current_price is None or current_price.is_estimated
+                        else current_price.unit_price
+                    )
                     price_age_days, price_status = price_freshness(
                         current_price,
                         self._as_of,

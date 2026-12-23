@@ -858,3 +858,12 @@
   The local 3.8.4.9 refresh fixed Earthquake Shard and preserved sale and price
   rows. Teckium coverage differs from the app's market catalog, so compare
   one-sided entries separately from ingredient or profession-level differences.
+
+- Muse coordinates Dofus application feedback in Slack #dofus-touch. The
+  hosted 3.8.4.9 rollout preserved prior listing and price rows and was
+  confirmed by both applications. Recipe costs exclude game averages and
+  Touch benchmarks. Tal Kasha trusts legacy owner-observed sources and newly
+  confirmed contributor observations, without reclassifying unverified legacy
+  prices or rewriting completed-sale snapshots. Missing Prices filters the
+  current recipe set and bulk entry appends only after a checked diff. Listing
+  entry uses full kamas on Sales Activity, Price Review, and Recipe Calculator.
