@@ -5,8 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
-from dofus_touch_economy.models import Item, Recipe, RecipeIngredient
+from dofus_touch_economy.models import Item, Recipe, RecipeIngredient, SourceRecord
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 
 
 class CatalogRepository:
@@ -20,7 +21,11 @@ class CatalogRepository:
             self._session.scalars(
                 select(Item.uuid)
                 .join(Recipe, Recipe.crafted_item_id == Item.id)
-                .where(Item.uuid.in_(item_uuids), active_catalog_item_clause(Item))
+                .where(
+                    Item.uuid.in_(item_uuids),
+                    active_catalog_item_clause(Item),
+                    recipe_dataset_clause(),
+                )
                 .distinct()
             )
         )
@@ -111,7 +116,7 @@ class CatalogRepository:
         latest: dict[int, Recipe] = {}
         for recipe in self._session.scalars(
             select(Recipe)
-            .where(Recipe.crafted_item_id.in_(item_ids))
+            .where(Recipe.crafted_item_id.in_(item_ids), recipe_dataset_clause())
             .order_by(Recipe.crafted_item_id, Recipe.id.desc())
         ):
             latest.setdefault(recipe.crafted_item_id, recipe)
@@ -146,10 +151,12 @@ class CatalogRepository:
             select(Item)
             .where(Item.uuid == item_uuid, active_catalog_item_clause(Item))
             .options(
-                selectinload(Item.recipes).joinedload(Recipe.source_record),
-                selectinload(Item.recipes)
+                selectinload(Item.recipes.and_(recipe_dataset_clause()))
+                .joinedload(Recipe.source_record)
+                .joinedload(SourceRecord.import_batch),
+                selectinload(Item.recipes.and_(recipe_dataset_clause()))
                 .selectinload(Recipe.ingredients)
-                .selectinload(RecipeIngredient.item),
+                .joinedload(RecipeIngredient.item),
             )
         )
         return self._session.scalar(statement)

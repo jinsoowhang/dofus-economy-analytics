@@ -38,7 +38,10 @@ game predicates to every operational query. Additional servers require an explic
 workspace definition and separate database; the selector does not accept arbitrary
 database paths. Back up both database files and the separate icon cache. Existing
 Touch imports, recipe/catalog sync commands, and screenshot reconciliation still
-target Blair; a web selection never retargets a background worker or CLI process.
+target Blair. Dofus 3 recipes come from the current completed Dofusdude main-channel
+import. Retro has no configured workspace or source. A Retro workspace would
+require its own database and recipe import, since Ankama IDs can overlap across
+games. A web selection never retargets a background worker or CLI process.
 
 ## Modern Dofus source research
 
@@ -82,7 +85,10 @@ caches all required assets under that version in ignored `data/raw/dofus_pc/`.
 It validates the source before catalog writes, then imports catalog rows and
 recipes in one transaction. A content checksum makes an identical import a no-op;
 changed releases append source/recipe provenance while preserving item UUIDs,
-price observations, and Sales history.
+price observations, and Sales history. To repair incorrect local rows using
+the same pinned release, rerun with `--refresh`. Each completed import replaces the
+active PC recipe set, so a retired recipe remains in history and drops out of
+current recommendations and craft costs.
 
 PC item identity uses `identity_category = dofus:<Ankama ID>`, with the unmodified
 English category kept separately for display. Distinct official same-name variants
@@ -104,6 +110,29 @@ requirements.
 The icon archive comes from the same pinned release. Only matching regular PNG
 members are read; archive paths are never extracted. Missing icons are reported
 without blocking the catalog.
+
+## Auditing Dofus 3 recipes
+
+```bash
+uv run dofus-audit-pc-recipes > data/reports/pc-recipe-audit.json
+uv run dofus-audit-pc-recipes --item-id 2809 --item-id 9159
+```
+
+The audit reads the configured Tal Kasha database in SQLite read-only mode and
+compares its current recipes with [Teckium's Dofus 3 Job XP data](https://teckium.fr/en/dofus-3-job-xp/).
+It joins by Ankama ID and compares English names, professions, required profession
+levels, and ingredient IDs, English names and per-craft quantities. Ingredient
+order is ignored. The JSON report records the comparison time, local release and
+a checksum of the Teckium snapshot, which has no release tag. An optional
+`--source-directory` accepts a saved set of English Teckium job JSON files
+(`metiers.json` and each listed profession's `<id>.json`).
+Each `--item-id` narrows the report to a specific output. Differences exit with
+status 1 and include both values. An item absent from one of the sources is a
+coverage gap, which can reflect market or profession scope as well as game updates.
+
+Item detail and its API expose the source, release and date the recipe was
+validated and imported from that release. Item detail shows the stored per-craft
+recipe quantities next to the scaled preview.
 
 ## Starting price benchmarks
 

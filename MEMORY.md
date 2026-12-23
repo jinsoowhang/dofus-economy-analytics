@@ -849,3 +849,12 @@
   Currently Selling, and Sold History. Both Sales Activity tables repeat their page
   number and Previous/Next controls above and below, preserving filters, sorting,
   and the other table's page.
+
+- December 23 Tal Kasha uses only recipes from its latest completed Dofus 3
+  release. Keep earlier imports for historical costing and provenance. Item
+  detail exposes the release, its import verification date, and separate
+  per-craft and preview quantities. `dofus-audit-pc-recipes` compares the
+  operational recipe set with Teckium's English Dofus 3 Job XP data by Ankama ID.
+  The local 3.8.4.9 refresh fixed Earthquake Shard and preserved sale and price
+  rows. Teckium coverage differs from the app's market catalog, so compare
+  one-sided entries separately from ingredient or profession-level differences.

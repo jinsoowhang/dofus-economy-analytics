@@ -440,6 +440,9 @@ def sync_pc_main(argv: Sequence[str] | None = None) -> int:
         help="Seed unpriced exact item matches from Blair, labeled as benchmarks",
     )
     parser.add_argument("--skip-icons", action="store_true")
+    parser.add_argument(
+        "--refresh", action="store_true", help="Reimport the release to repair stored recipes"
+    )
     arguments = parser.parse_args(argv)
     base_settings = Settings.from_env()
     validate_world_paths(base_settings)
@@ -455,7 +458,7 @@ def sync_pc_main(argv: Sequence[str] | None = None) -> int:
             config.attributes["connection"] = connection
             command.upgrade(config, "head")
         factory = create_session_factory(engine)
-        summary = sync_dofus_release(factory, source_directory)
+        summary = sync_dofus_release(factory, source_directory, refresh=arguments.refresh)
         print(json.dumps(asdict(summary), sort_keys=True))
         if not arguments.skip_icons:
             cached, missing = cache_dofus_icons(

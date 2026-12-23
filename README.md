@@ -82,6 +82,7 @@ Initialize the modern Dofus catalog, recipes, and icon cache independently:
 
 ```bash
 uv run dofus-sync-pc
+uv run dofus-audit-pc-recipes
 # Optional starting estimates for exact, unambiguous Blair item/category matches:
 uv run dofus-sync-pc --benchmark-touch
 ```

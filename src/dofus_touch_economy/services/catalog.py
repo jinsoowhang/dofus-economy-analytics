@@ -16,6 +16,7 @@ from dofus_touch_economy.normalization import (
     infer_item_category,
     normalize_item_name,
 )
+from dofus_touch_economy.recipe_scope import DOFUS_3_RECIPE_DATASET
 from dofus_touch_economy.repositories.catalog import CatalogRepository
 from dofus_touch_economy.repositories.sales import SalesRepository
 from dofus_touch_economy.schemas import (
@@ -266,10 +267,19 @@ class CatalogService:
                 crafted_item_price=None if current_price is None else current_price.unit_price,
                 ingredients=ingredient_prices,
             )
+            batch = recipe.source_record.import_batch
+            is_pc = batch.dataset == DOFUS_3_RECIPE_DATASET
             recipe_response = RecipeResponse(
                 uuid=recipe.uuid,
                 profession=recipe.profession,
                 profession_level=recipe_profession_level(recipe),
+                source="Dofusdude Dofus 3 main" if is_pc else batch.filename,
+                source_version=batch.filename.removeprefix("dofus3-").removesuffix(".json")
+                if is_pc
+                else None,
+                last_verified_date=batch.completed_at.date()
+                if is_pc and batch.completed_at
+                else None,
                 ingredients=ingredient_responses,
             )
             metrics_response = RecipeMetricsResponse(

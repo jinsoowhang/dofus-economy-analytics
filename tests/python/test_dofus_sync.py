@@ -10,7 +10,15 @@ from dofus_touch_economy.dofus_sync import (
     seed_touch_benchmarks,
     sync_dofus_release,
 )
-from dofus_touch_economy.models import ImportBatch, Item, PriceObservation, Recipe, SaleListing
+from dofus_touch_economy.models import (
+    ImportBatch,
+    Item,
+    PriceObservation,
+    Recipe,
+    SaleListing,
+    SourceRecord,
+)
+from dofus_touch_economy.recipe_audit import audit_recipes
 from dofus_touch_economy.schemas import ItemCreate, PriceObservationCreate
 from dofus_touch_economy.services.catalog import CatalogItemConflict, CatalogService
 from dofus_touch_economy.services.pricing import PriceService
@@ -83,6 +91,12 @@ def test_pc_import_uses_ids_and_own_recipes_preserves_history_and_is_idempotent(
         detail = CatalogService(session, "Tal Kasha").detail(recipe.crafted_item.uuid)
         assert detail.recipe.profession == "Jeweller"
         assert detail.recipe.profession_level == 150
+        assert detail.recipe.source == "Dofusdude Dofus 3 main"
+        assert detail.recipe.source_version == "3.0.0.0"
+        assert (
+            detail.recipe.last_verified_date
+            == recipe.source_record.import_batch.completed_at.date()
+        )
         rows = RecipeCatalogService(session, "Tal Kasha").browse()
         assert rows.rows[0].profession_level == 150
         with pytest.raises(CatalogItemConflict):
@@ -161,3 +175,67 @@ def test_benchmarks_are_labeled_idempotent_and_never_override_pc_observations(
             assert session.scalar(select(func.count()).select_from(PriceObservation)) == 1
     finally:
         pc_engine.dispose()
+
+
+def test_pc_recipes_ignore_foreign_rows_and_retire_removed_recipes(session_factory, pc_release):
+    sync_dofus_release(session_factory, pc_release)
+    with session_factory() as session:
+        recipe = session.scalar(select(Recipe))
+        item_uuid = recipe.crafted_item.uuid
+        session.add(
+            Recipe(
+                crafted_item=recipe.crafted_item,
+                profession="Touch profession",
+                source_record=SourceRecord(
+                    import_batch=ImportBatch(
+                        dataset="dofus_touch_live_recipes",
+                        filename="touch.json",
+                        checksum="foreign",
+                        status="completed",
+                    ),
+                    row_number=1,
+                    raw_payload_json="{}",
+                    status="accepted",
+                    validation_messages_json="[]",
+                ),
+            )
+        )
+        session.commit()
+        assert CatalogService(session, "Tal Kasha").detail(item_uuid).recipe.profession_level == 150
+        assert RecipeCatalogService(session, "Tal Kasha").browse().rows[0].profession_level == 150
+
+    (pc_release / "recipes.json").write_text('{"references":{"RefIds":[]}}')
+    sync_dofus_release(session_factory, pc_release)
+    with session_factory() as session:
+        assert CatalogService(session, "Tal Kasha").detail(item_uuid).recipe is None
+        assert not RecipeCatalogService(session, "Tal Kasha").browse().rows
+        assert session.scalar(select(func.count()).select_from(Recipe)) == 2
+
+
+def test_teckium_audit_compares_recipe_levels_ingredient_names_and_quantities(
+    session_factory, pc_release, tmp_path
+):
+    sync_dofus_release(session_factory, pc_release)
+    (tmp_path / "metiers.json").write_text(
+        json.dumps([{"id": 1, "nom": "Jeweller", "recettes": 1}])
+    )
+    path = tmp_path / "1.json"
+    source = {
+        "r": [[2, "Synthetic Ring", 150, "", 100, "Ring", [[1, 3]]]],
+        "i": {"1": ["Synthetic Ore", ""]},
+    }
+    path.write_text(json.dumps(source))
+    with session_factory() as session:
+        assert audit_recipes(session, tmp_path)["matches"] == 1
+        source["r"][0][2] = 151
+        source["r"][0][6][0][1] = 4
+        source["i"]["1"][0] = "Other Synthetic Ore"
+        path.write_text(json.dumps(source))
+        report = audit_recipes(session, tmp_path, [2])
+        assert report["matches"] == 0
+        difference = report["differences"][0]
+        assert difference["fields"] == ["required_level", "ingredients"]
+        assert difference["local"]["required_level"] == 150
+        assert difference["reference"]["ingredients"] == (
+            {"item_identity": "dofus:1", "name": "Other Synthetic Ore", "quantity": 4},
+        )

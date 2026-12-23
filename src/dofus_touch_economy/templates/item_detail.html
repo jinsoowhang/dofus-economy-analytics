@@ -39,7 +39,8 @@
         </summary>
         <p class="filter-help">
           {% if world.game == 'dofus' %}
-          Dofus profession requirement from this recipe's result level in the imported client data.
+          {{ detail.recipe.source }}{% if detail.recipe.source_version %} {{ detail.recipe.source_version }}{% endif %}
+          {% if detail.recipe.last_verified_date %} · Verified against this release {{ detail.recipe.last_verified_date }}{% endif %}
           {% else %}Standard profession requirement based on this recipe's
           {{ detail.recipe.ingredients | length }} ingredient {{ "slot" if detail.recipe.ingredients | length == 1 else "slots" }}.
           {% endif %}
@@ -95,7 +96,8 @@
           <thead>
             <tr>
               <th data-sort-type="text">Ingredient</th>
-              <th class="numeric" data-sort-type="number">Quantity</th>
+              <th class="numeric" data-sort-type="number">Per Craft</th>
+              <th class="numeric" data-sort-type="number">Preview Quantity</th>
               <th class="numeric" data-sort-type="number">Per Unit Price</th>
               <th class="numeric" data-sort-type="number">Total Cost</th>
               <th class="numeric" data-sort-type="number">Last Updated (Days)</th>
@@ -117,6 +119,7 @@
                   {% endif %}
                 </span>
               </td>
+              <td class="numeric">{{ ingredient.quantity }}</td>
               <td
                 class="numeric recipe-scaled-quantity"
                 data-unit-quantity="{{ ingredient.quantity }}"

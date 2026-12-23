@@ -15,6 +15,7 @@ from dofus_touch_economy.catalog_scope import (
 )
 from dofus_touch_economy.models import Item, Recipe, RecipeIngredient, SaleListing, SourceRecord
 from dofus_touch_economy.normalization import format_item_display_name, normalize_item_name
+from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.services.pricing import (
     IngredientPrice,
     PriceService,
@@ -52,8 +53,9 @@ def recipe_profession_level(recipe) -> int | None:
         if isinstance(recipe, _CatalogRecipe)
         else recipe.source_record.raw_payload_json
     )
-    source_level = json.loads(payload).get("requiredProfessionLevel")
-    if source_level is not None:
+    provenance = json.loads(payload)
+    source_level = provenance.get("requiredProfessionLevel")
+    if "release" in provenance or "requiredProfessionLevel" in provenance:
         return source_level if type(source_level) is int and 1 <= source_level <= 200 else None
     return required_profession_level(len(recipe.ingredients))
 
@@ -1230,7 +1232,10 @@ class RecipeCalculatorService:
 
 def _latest_recipe_ids():
     return (
-        select(func.max(Recipe.id).label("recipe_id")).group_by(Recipe.crafted_item_id).subquery()
+        select(func.max(Recipe.id).label("recipe_id"))
+        .where(recipe_dataset_clause())
+        .group_by(Recipe.crafted_item_id)
+        .subquery()
     )
 
 
@@ -1284,8 +1289,18 @@ def _latest_recipe_catalog(
         source_level = func.json_extract(SourceRecord.raw_payload_json, "$.requiredProfessionLevel")
         statement = statement.where(
             or_(
-                and_(source_level.is_not(None), source_level <= maximum_level),
-                and_(source_level.is_(None), ingredient_count.in_(allowed_counts)),
+                and_(
+                    func.json_type(SourceRecord.raw_payload_json, "$.requiredProfessionLevel")
+                    == "integer",
+                    source_level.between(1, min(200, maximum_level)),
+                ),
+                and_(
+                    ~crafted_item.identity_category.startswith("dofus:"),
+                    func.json_type(SourceRecord.raw_payload_json, "$.requiredProfessionLevel").is_(
+                        None
+                    ),
+                    ingredient_count.in_(allowed_counts),
+                ),
             )
         )
     rows = session.execute(statement)
@@ -1327,6 +1342,7 @@ def _latest_recipes_for_items(session: Session, item_uuids: tuple[UUID, ...]) ->
         return []
     latest_recipe_ids = (
         select(func.max(Recipe.id).label("recipe_id"))
+        .where(recipe_dataset_clause())
         .group_by(Recipe.crafted_item_id)
         .scalar_subquery()
     )

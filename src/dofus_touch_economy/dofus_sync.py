@@ -26,11 +26,12 @@ from dofus_touch_economy.models import (
     SourceRecord,
 )
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.recipe_scope import DOFUS_3_RECIPE_DATASET
 from dofus_touch_economy.repositories.prices import PriceRepository
 
 RELEASE_URL = "https://api.github.com/repos/dofusdude/dofus3-main/releases/latest"
 ASSETS = ("MAPPED_ITEMS.json", "recipes.json", "jobs.json", "en.json")
-DATASET = "dofus_pc_release"
+DATASET = DOFUS_3_RECIPE_DATASET
 BENCHMARK_SOURCE = "touch_blair_benchmark"
 
 
@@ -80,7 +81,7 @@ def _rows(payload: Any, class_name: str) -> list[dict[str, Any]]:
 
 
 def sync_dofus_release(
-    session_factory: sessionmaker[Session], source_directory: Path
+    session_factory: sessionmaker[Session], source_directory: Path, *, refresh: bool = False
 ) -> DofusSyncSummary:
     release = json.loads((source_directory / "release.json").read_bytes())
     version = release["tag_name"]
@@ -149,16 +150,13 @@ def sync_dofus_release(
         recipes.append(row)
 
     with session_factory() as session:
-        if (
-            session.scalar(
-                select(ImportBatch.id).where(
-                    ImportBatch.dataset == DATASET,
-                    ImportBatch.checksum == checksum,
-                    ImportBatch.status == "completed",
-                )
-            )
-            is not None
-        ):
+        current_checksum = session.scalar(
+            select(ImportBatch.checksum)
+            .where(ImportBatch.dataset == DATASET, ImportBatch.status == "completed")
+            .order_by(ImportBatch.id.desc())
+            .limit(1)
+        )
+        if current_checksum == checksum and not refresh:
             return DofusSyncSummary(
                 version, len(by_id), len(recipes), skipped, False, checksum, len(rejected_items)
             )

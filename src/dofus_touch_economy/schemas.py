@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -195,6 +195,9 @@ class RecipeResponse(BaseModel):
     uuid: UUID
     profession: str
     profession_level: int | None = Field(ge=1)
+    source: str
+    source_version: str | None
+    last_verified_date: date | None
     ingredients: list[RecipeIngredientResponse]
 
 

@@ -8,6 +8,7 @@ def test_documented_entry_points_exist() -> None:
     ]
 
     assert scripts == {
+        "dofus-audit-pc-recipes": "dofus_touch_economy.recipe_audit:main",
         "dofus-evaluate-captures": "dofus_touch_economy.cli:capture_eval_main",
         "dofus-fetch-icons": "dofus_touch_economy.cli:fetch_icons_main",
         "dofus-import": "dofus_touch_economy.cli:import_main",

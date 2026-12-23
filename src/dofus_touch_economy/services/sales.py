@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, selectinload
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListing
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.repositories.catalog import CatalogRepository
 from dofus_touch_economy.repositories.sales import SalesRepository
 from dofus_touch_economy.schemas import (
@@ -451,7 +452,7 @@ class SalesService:
         craftable_item_ids = set(
             self._session.scalars(
                 select(Recipe.crafted_item_id)
-                .where(Recipe.crafted_item_id.in_(item_ids))
+                .where(Recipe.crafted_item_id.in_(item_ids), recipe_dataset_clause())
                 .distinct()
             )
         )
@@ -1005,7 +1006,7 @@ class SalesService:
             .where(
                 Recipe.id.in_(
                     select(func.max(Recipe.id))
-                    .where(Recipe.crafted_item_id.in_(crafted_item_ids))
+                    .where(Recipe.crafted_item_id.in_(crafted_item_ids), recipe_dataset_clause())
                     .group_by(Recipe.crafted_item_id)
                 )
             )
@@ -1060,7 +1061,9 @@ class SalesService:
         recipes_by_item: dict[int, list[Recipe]] = defaultdict(list)
         for recipe in self._session.scalars(
             select(Recipe)
-            .where(Recipe.crafted_item_id.in_(crafted_item_ids))
+            .where(
+                Recipe.crafted_item_id.in_(crafted_item_ids), recipe_dataset_clause(current=False)
+            )
             .options(selectinload(Recipe.ingredients))
             .order_by(Recipe.crafted_item_id, Recipe.created_at, Recipe.id)
         ):
