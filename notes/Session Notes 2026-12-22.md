@@ -78,3 +78,17 @@
   scales to batch quantity. The in-game level range 1–2 excludes level 4 Camate.
   Read-only research used direct comparison and page checks in place of a full
   build. No production writes or application changes.
+
+## Fix bulk Sales form navigation
+
+- The Tal Kasha bulk form buttons submit values in controls named `action`.
+  Browser named-property lookup exposes these as a RadioNodeList at
+  `form.action`. The shared world-selection handler read that property, then
+  assigned `[object RadioNodeList]` as the form target.
+- Changed form URL pinning to read/write the HTML action attribute and bumped
+  the script URL so browsers load the fix. A Chromium DOM repro confirmed the
+  shadowing and preserved the world-pinned bulk URL with attribute access.
+  101 focused tests passed. The app and static script passed deployment checks.
+- Deployed twice after detecting a stale browser cache URL. The final deployment
+  verifies the new cache version on the authenticated Home page, app health,
+  both intact databases and normal signed-in routes.

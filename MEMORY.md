@@ -21,6 +21,7 @@
   approved owner's access to their data. Private cutover/rollback evidence lives
   under `data/reports/vps-touch-cutover-2026-10-20/`.
 
+- December 22 PC recipe audit compared the hosted Tal Kasha rows against Dofus 3.8.4.9. All 734 Jeweller recipes and 3,958 ingredient slots matched. Four level-200 market crafts were missing from the earlier import. Item detail multiplies the Quantity column by Craft Quantity, which defaults to five for inexpensive crafts.
 - December 22 PC recipe audit compared the hosted Tal Kasha Jeweller rows with
   Dofusdude 3.8.4.9. All 734 stored recipes matched (3,958 ingredient slots).
   Guira Seal, Ninma Finery, Ninma Ring and Eresh Finery were missing. Item detail

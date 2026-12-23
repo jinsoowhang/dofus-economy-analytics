@@ -257,6 +257,19 @@ def test_bulk_sale_buttons_share_text_button_geometry() -> None:
     assert "padding: 0.55rem 0.7rem;" in bulk_button_rule
 
 
+def test_world_selection_pins_form_action_without_named_property_collision() -> None:
+    script = (
+        resources.files("dofus_touch_economy")
+        .joinpath("static/world-selection.js")
+        .read_text(encoding="utf-8")
+    )
+    assert (
+        'form.setAttribute("action", window.economyWorldUrl(form.getAttribute("action") || ""))'
+        in script
+    )
+    assert "form.action = window.economyWorldUrl(form.action)" not in script
+
+
 def test_multiselect_options_are_compact_non_reflowing_popovers() -> None:
     stylesheet = (
         resources.files("dofus_touch_economy")

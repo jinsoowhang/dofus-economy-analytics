@@ -20,7 +20,10 @@
 
   const pinForm = (form) => {
     if (form.matches(".world-selector")) return;
-    form.action = window.economyWorldUrl(form.action);
+    // Form controls named "action" shadow the form.action property with a
+    // RadioNodeList. Read and write the attribute directly to keep URL handling
+    // correct for forms that submit an action value.
+    form.setAttribute("action", window.economyWorldUrl(form.getAttribute("action") || ""));
     if (accountsEnabled && !form.querySelector('input[name="account_id"]')) {
       const input = document.createElement("input");
       input.type = "hidden";
