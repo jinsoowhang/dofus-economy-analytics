@@ -63,3 +63,25 @@
 - Full `./scripts/check.sh` passed with 523 Python tests, 9 seeds, and 126
   dbt build and test nodes. Chromium also verified the calculator's full-kama
   projected-sales calculation.
+
+## Muse recheck of pricing screens
+
+- Muse found old thousands-of-kamas guidance and outdated Blair benchmark copy
+  after the first price-quality rollout. Converted remaining pricing screens
+  and Sales price filters to full kamas. Legacy marked inputs still convert at
+  the request boundary. Removed the unused craftable-item price-unit lookup.
+- Corrected the Tal Kasha banner and added a stale and estimate status table to
+  Missing Prices. It uses the same selected recipe range and price provenance as
+  costing and retains the existing copyable list of ingredients needing prices.
+  Item detail and Recipe Calculator explain the 14-day cutoff and exclusion.
+- Chromium at 1440 and 390 pixels verified labeled stale and estimated
+  ingredients, bulk preview and save, full-kama listing entry and the
+  calculator's projected sales on synthetic records.
+- Deployed after backing up both hosted databases. Authenticated reads verified
+  full-kama pricing screens in both worlds and the corrected Tal Kasha banner.
+  Tal Kasha had no stale or estimated ingredient rows in its live level 1–200
+  review. The app displayed that state explicitly. Previously stored listing
+  and price values matched both hosted backups. Replied to Muse with the
+  location of the new status table and the verification results.
+- `./scripts/check.sh` passed with 525 Python tests, 9 dbt seeds, and 126
+  dbt build and test nodes. SQL lint and the public-file check passed.

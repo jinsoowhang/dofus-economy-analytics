@@ -55,7 +55,7 @@
     </summary>
     <form method="get" action="/sales" class="sales-filter-form">
       <input type="hidden" name="world" value="{{ world.key }}">
-      <input type="hidden" name="price_unit" value="thousands">
+      <input type="hidden" name="price_unit" value="kamas">
       <input type="hidden" name="active_sort" value="{{ sort_state.active_sort }}">
       <input type="hidden" name="active_direction" value="{{ sort_state.active_direction }}">
       <input type="hidden" name="sold_sort" value="{{ sort_state.sold_sort }}">
@@ -86,12 +86,12 @@
         <summary>Price, profit and date range</summary>
         <div>
           <label>
-            Minimum price (×1,000 kamas)
-            <input name="min_price" inputmode="decimal" value="{{ filter_state.min_price | price_thousands }}">
+            Minimum price (kamas)
+            <input name="min_price" inputmode="numeric" value="{{ "{:,}".format(filter_state.min_price) if filter_state.min_price is not none else "" }}">
           </label>
           <label>
-            Maximum price (×1,000 kamas)
-            <input name="max_price" inputmode="decimal" value="{{ filter_state.max_price | price_thousands }}">
+            Maximum price (kamas)
+            <input name="max_price" inputmode="numeric" value="{{ "{:,}".format(filter_state.max_price) if filter_state.max_price is not none else "" }}">
           </label>
           <label>
             Minimum profit (kamas)

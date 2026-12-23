@@ -133,9 +133,9 @@
       <div class="workspace-context"><span class="workspace-indicator" aria-hidden="true"></span>{{ world.game_label }} <span aria-hidden="true">/</span> {{ world.server }} <span class="workspace-context-label">Your economy workspace</span></div>
       {% if world.game == 'dofus' %}
         <aside class="world-benchmark-notice" role="note">
-          <strong>Dofus · Tal Kasha</strong> — Starting prices may include matched Blair (Dofus Touch)
-          benchmarks, not observed Tal Kasha prices. Estimates, profit, and recommendations may use
-          these benchmarks until you enter your own prices. Unmatched items have no starting price.
+          Game averages, Blair benchmarks and unverified legacy prices are excluded from Tal Kasha
+          recipe costs, profit and recommendations. Use <a href="/missing-prices">Missing Prices</a>
+          to check which ingredients need a manual price.
         </aside>
       {% endif %}
       {% block content %}{% endblock %}

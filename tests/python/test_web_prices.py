@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
@@ -8,19 +7,18 @@ from sqlalchemy import select
 from dofus_touch_economy.importers.service import ImportService
 from dofus_touch_economy.models import Item, PriceObservation, SaleListing
 from dofus_touch_economy.schemas import SalePriceUpdate
-from dofus_touch_economy.web_prices import price_command_values, price_thousands
+from dofus_touch_economy.web_prices import price_command_values
 
 
 @pytest.mark.parametrize(
     "entered,expected",
     [("77", 77000), ("77.5", 77500), ("0.001", 1), ("0.5", 500), ("1,000", 1000000)],
 )
-def test_thousands_conversion_round_trip(entered, expected):
+def test_legacy_thousands_conversion(entered, expected):
     command = SalePriceUpdate.model_validate(
         price_command_values({"price_unit": "thousands"}, {"asking_price": entered})
     )
     assert command.asking_price == expected
-    assert Decimal(price_thousands(expected)) * 1000 == expected
 
 
 @pytest.mark.parametrize("entered", ["", "0", "-1", "77.0001", "NaN", "1e3", "77,5"])
@@ -57,7 +55,7 @@ def test_web_price_endpoints_store_kamas_once(client, session_factory, catalog_i
     page = client.get(f"/items/{catalog_item.uuid}")
     assert 'value="77,000"' in page.text
     assert "77,000" in page.text
-    assert "77 = 77 kamas" in page.text
+    assert "In full kamas." in page.text
     invalid = client.post(
         path.format(uuid=catalog_item.uuid), data={field: "77.0001", "price_unit": "thousands"}
     )
@@ -148,7 +146,7 @@ def test_calculator_and_recipe_ingredient_use_full_kamas(client, session_factory
         )
 
 
-def test_sales_price_filters_use_thousands_and_preserve_canonical_links(
+def test_legacy_sales_price_filters_render_canonical_full_kamas(
     client, session_factory, catalog_item
 ):
     with session_factory() as session:
@@ -166,11 +164,11 @@ def test_sales_price_filters_use_thousands_and_preserve_canonical_links(
         session.commit()
     page = client.get("/sales?min_price=77&max_price=80&price_unit=thousands")
     assert "1 active · Total Price: 77,000" in page.text
-    assert 'name="min_price" inputmode="decimal" value="77"' in page.text
+    assert 'name="min_price" inputmode="numeric" value="77,000"' in page.text
     assert "min_price=77000" in page.text
 
 
-def test_mixed_catalog_units_and_per_unit_prices(client, session_factory, fixture_dir):
+def test_catalog_and_per_unit_prices_use_full_kamas(client, session_factory, fixture_dir):
     import re
 
     ImportService(session_factory, market_context="Dodge").import_files(
@@ -188,19 +186,17 @@ def test_mixed_catalog_units_and_per_unit_prices(client, session_factory, fixtur
         ("/price-priorities", "/price-priorities/", "/price"),
     ]:
         page = client.get(url)
-        for item_uuid, unit in [(craft, "thousands"), (ingredient, "kamas")]:
-            if url == "/price-priorities":
-                unit = "kamas"
+        for item_uuid in (craft, ingredient):
             form = re.search(
                 r'<form\b[^>]*action="' + prefix + str(item_uuid) + suffix + r'[^\"]*".*?</form>',
                 page.text,
                 re.S,
             )
             assert form is not None
-            assert f'name="price_unit" value="{unit}"' in form[0]
+            assert 'name="price_unit" value="kamas"' in form[0]
             response = client.post(
                 prefix + str(item_uuid) + suffix,
-                data={"current_price": "77", "price_unit": unit},
+                data={"current_price": "77", "price_unit": "kamas"},
                 follow_redirects=False,
             )
             assert response.status_code == 303
@@ -215,8 +211,8 @@ def test_mixed_catalog_units_and_per_unit_prices(client, session_factory, fixtur
     assert 'value="77"' in raw_page.text
     assert 'name="price_unit" value="kamas"' in raw_page.text
     craft_page = client.get(f"/items/{craft}")
-    assert 'value="0.077"' in craft_page.text
-    assert 'name="price_unit" value="thousands"' in craft_page.text
+    assert 'value="77"' in craft_page.text
+    assert 'name="price_unit" value="kamas"' in craft_page.text
     assert "kamas per unit" in craft_page.text
     calculator = client.post(
         "/recipe-calculator", data={"selected_item_uuid": str(craft), f"quantity_{craft}": "1"}
@@ -237,3 +233,15 @@ def test_mixed_catalog_units_and_per_unit_prices(client, session_factory, fixtur
             )
         )
         assert sorted(prices) == [77, 77, 77]
+
+
+def test_price_pages_render_only_full_kamas(client, session_factory, fixture_dir):
+    ImportService(session_factory, market_context="Dodge").import_files(
+        fixture_dir / "item_cost_valid.csv", fixture_dir / "item_recipes_valid.csv"
+    )
+    for path in ("/items", "/recipes", "/recipe-calculator", "/sales", "/sales/price-review"):
+        page = client.get(path)
+        assert page.status_code == 200
+        assert "thousands of kamas" not in page.text
+        assert 'name="price_unit" value="thousands"' not in page.text
+        assert "×1,000 kamas" not in page.text

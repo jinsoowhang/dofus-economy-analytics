@@ -2,7 +2,7 @@
 {% block title %}Price Review · Dofus Economy{% endblock %}
 {% block content %}
   <h1>Price Review</h1>
-  <p class="price-entry-help">Enter prices in <strong>thousands of kamas</strong>: <strong>77 = 77,000 kamas</strong>; 0.5 = 500 kamas. Totals and history show full kamas.</p>
+  <p class="price-entry-help">Enter prices in <strong>full kamas</strong>. For example, enter <strong>77,000</strong> for 77,000 kamas.</p>
   <p class="page-description">Review active listings that have gone at least {{ review_days }} Pacific calendar days since listing or their latest relist, and compare prices and estimated profit before repricing.</p>
   <p class="section-help">Each row is one listing. Enter a new Relist Price and press Enter or leave the field to save. Saving records the relisted date and removes that listing for {{ review_days }} days. Snooze hides a listing for {{ snooze_days }} days without changing its price or relisted date.</p>
   {% if updated %}

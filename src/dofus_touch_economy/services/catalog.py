@@ -72,9 +72,6 @@ class CatalogService:
         self._market_context = market_context
         self._as_of = as_of or datetime.now(UTC)
 
-    def craftable_item_uuids(self, item_uuids: Collection[UUID]) -> set[UUID]:
-        return self._catalog.craftable_item_uuids(item_uuids)
-
     def search(
         self,
         query: str,
@@ -304,6 +301,7 @@ class CatalogService:
             active_sale_count=active_sale_count,
             sold_sale_count=sold_sale_count,
             current_price=current_price,
+            price_status=price_freshness(current_price, self._as_of)[1],
             recipe=recipe_response,
             metrics=metrics_response,
             price_history=self._prices.history_for_item(item.id),

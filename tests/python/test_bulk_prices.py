@@ -1,9 +1,10 @@
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from dofus_touch_economy.models import PriceObservation
+from dofus_touch_economy.importers.service import ImportService
+from dofus_touch_economy.models import Item, PriceObservation
 from dofus_touch_economy.schemas import PriceObservationCreate
 from dofus_touch_economy.services.pricing import PriceService
 
@@ -47,3 +48,40 @@ def test_invalid_bulk_batch_saves_nothing(client, session_factory, catalog_item)
     assert "unknown item" in response.text
     with session_factory() as session:
         assert session.scalar(select(PriceObservation)) is None
+
+
+def test_missing_prices_shows_stale_and_estimated_ingredients(client, session_factory, fixture_dir):
+    ImportService(session_factory, market_context="Dodge").import_files(
+        fixture_dir / "item_cost_valid.csv", fixture_dir / "item_recipes_valid.csv"
+    )
+    with session_factory() as session:
+        for observation in session.scalars(select(PriceObservation)):
+            observation.invalidated_at = datetime.now(UTC)
+            observation.invalidation_reason = "Price quality fixture"
+        session.commit()
+        items = {item.normalized_name: item.uuid for item in session.scalars(select(Item))}
+        service = PriceService(session, "Dodge")
+        service.record(
+            items["synthetic ore"],
+            PriceObservationCreate(
+                lot_quantity=1, total_price=1234, observed_at=datetime.now(UTC) - timedelta(days=15)
+            ),
+        )
+        service.record(
+            items["synthetic fiber"],
+            PriceObservationCreate(
+                lot_quantity=1,
+                total_price=4321,
+                source="game_average",
+                observed_at=datetime.now(UTC),
+            ),
+        )
+    page = client.get("/missing-prices")
+    assert page.status_code == 200
+    assert "Ingredient price status" in page.text
+    assert "Stale price" in page.text
+    assert "Estimated price (excluded)" in page.text
+    assert "Game average" in page.text
+    item = client.get(f"/items/{items['synthetic widget']}")
+    assert "Stale price (more than 14 days old)" in item.text
+    assert "Estimated price (excluded)" in item.text

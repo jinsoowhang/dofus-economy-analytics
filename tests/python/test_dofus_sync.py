@@ -283,15 +283,15 @@ def test_pc_estimates_stay_out_of_craft_and_listing_profit(session_factory, pc_r
             peer_session.commit()
         catalog = CatalogService(session, "Tal Kasha")
         recipes = RecipeCatalogService(session, "Tal Kasha")
-        assert not recipes.missing_manual_prices(
+        assert not recipes.ingredient_price_review(
             profession="Jeweller", minimum_level=1, maximum_level=149
-        )
-        assert recipes.missing_manual_prices(
+        )[0]
+        assert recipes.ingredient_price_review(
             profession="Jeweller", minimum_level=150, maximum_level=150
-        ) == [(ore, 3)]
-        assert not recipes.missing_manual_prices(
+        )[0] == [(ore, 3)]
+        assert not recipes.ingredient_price_review(
             profession="Shoemaker", minimum_level=1, maximum_level=200
-        )
+        )[0]
         detail = catalog.detail(ring.uuid)
         assert detail.recipe.ingredients[0].price_status == "Estimated price"
         assert not detail.metrics.is_complete
@@ -309,7 +309,7 @@ def test_pc_estimates_stay_out_of_craft_and_listing_profit(session_factory, pc_r
             ore.uuid,
             PriceObservationCreate(lot_quantity=1, total_price=40, observed_at=datetime.now(UTC)),
         )
-        assert not recipes.missing_manual_prices(
+        assert not recipes.ingredient_price_review(
             profession="Jeweller", minimum_level=150, maximum_level=150
-        )
+        )[0]
         assert catalog.detail(ring.uuid).metrics.recipe_cost == 120

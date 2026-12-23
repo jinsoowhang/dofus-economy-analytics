@@ -70,7 +70,7 @@ def test_selector_remembers_selection_and_all_pages_use_pc(client, catalog_item,
         page = client.get(path)
         assert page.status_code == 200, (path, page.text[:500])
         assert 'data-world="dofus-tal-kasha"' in page.text
-        assert "not observed Tal Kasha prices" in page.text
+        assert "excluded from Tal Kasha" in page.text
         assert "Synthetic Ore" not in page.text
     results = client.get("/api/v1/items").json()
     assert [item["display_name"] for item in results] == ["PC Ore"]

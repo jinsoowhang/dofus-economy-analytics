@@ -70,7 +70,7 @@ from dofus_touch_economy.services.sales import (
     SaleSortField,
     SalesService,
 )
-from dofus_touch_economy.web_prices import price_command_values, price_thousands
+from dofus_touch_economy.web_prices import price_command_values
 from dofus_touch_economy.worlds import WORLDS
 
 router = APIRouter()
@@ -92,7 +92,6 @@ def _pacific_time(value: datetime) -> datetime:
 
 
 templates.env.filters["pacific_time"] = _pacific_time
-templates.env.filters["price_thousands"] = price_thousands
 templates.env.filters["default_recipe_calculator_quantity"] = default_recipe_calculator_quantity
 
 
@@ -488,7 +487,6 @@ def _search_context(
         "category_filters": category_filters,
         "category_choices": category_choices,
         "items": items,
-        "craftable_item_uuids": catalog.craftable_item_uuids([item.uuid for item in items]),
         "item_filtered_count": len(matching_items),
         "item_page": resolved_page,
         "item_page_count": page_count,
@@ -2265,7 +2263,7 @@ async def start_sale(
         messages = {
             "item_uuid": "Choose an item from the search results.",
             "quantity": "Enter a quantity from 1 to 1,000.",
-            "asking_price": "Enter a positive price per item, such as 77 for 77,000 kamas.",
+            "asking_price": "Enter a positive price per item in full kamas.",
         }
         errors = [messages[entry["loc"][0]] for entry in error.errors()]
         status = 422
@@ -2746,7 +2744,7 @@ def missing_prices_page(
     if min_level > max_level:
         raise HTTPException(422, "Minimum level must be at most the maximum level.")
     service = RecipeCatalogService(session, settings.market_context)
-    ingredients = service.missing_manual_prices(
+    ingredients, price_issues = service.ingredient_price_review(
         profession=profession, minimum_level=min_level, maximum_level=max_level
     )
     return templates.TemplateResponse(
@@ -2755,6 +2753,7 @@ def missing_prices_page(
         context={
             "active_tab": "missing_prices",
             "ingredients": ingredients,
+            "price_issues": price_issues,
             "profession": profession,
             "min_level": min_level,
             "max_level": max_level,

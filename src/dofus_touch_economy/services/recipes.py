@@ -25,6 +25,7 @@ from dofus_touch_economy.models import (
 from dofus_touch_economy.normalization import format_item_display_name, normalize_item_name
 from dofus_touch_economy.price_sources import MANUAL_PRICE_SOURCES, estimated_price_clause
 from dofus_touch_economy.recipe_scope import recipe_dataset_clause
+from dofus_touch_economy.schemas import CurrentPriceResponse
 from dofus_touch_economy.services.pricing import (
     IngredientPrice,
     PriceService,
@@ -318,6 +319,14 @@ class _CatalogRecipe:
     source_payload: str
 
 
+@dataclass(frozen=True)
+class IngredientPriceIssue:
+    item: Item
+    price: CurrentPriceResponse
+    status: PriceStatus
+    age_days: int
+
+
 class RecipeCatalogService:
     def __init__(self, session: Session, market_context: str) -> None:
         self._session = session
@@ -547,9 +556,9 @@ class RecipeCatalogService:
             professions=available_professions,
         )
 
-    def missing_manual_prices(
+    def ingredient_price_review(
         self, *, profession: str, minimum_level: int, maximum_level: int
-    ) -> list[tuple[Item, int]]:
+    ) -> tuple[list[tuple[Item, int]], list[IngredientPriceIssue]]:
         quantities: Counter[int] = Counter()
         for recipe in _latest_recipe_catalog(
             self._session,
@@ -562,18 +571,34 @@ class RecipeCatalogService:
             for item_id, _, quantity in recipe.ingredients:
                 if item_id is not None:
                     quantities[item_id] += quantity
-        priced = select(PriceObservation.item_id).where(
-            PriceObservation.market_context == self._market_context,
-            PriceObservation.source.in_(MANUAL_PRICE_SOURCES),
-            ~estimated_price_clause(),
-            PriceObservation.invalidated_at.is_(None),
+        priced = set(
+            self._session.scalars(
+                select(PriceObservation.item_id).where(
+                    PriceObservation.item_id.in_(quantities),
+                    PriceObservation.market_context == self._market_context,
+                    PriceObservation.source.in_(MANUAL_PRICE_SOURCES),
+                    ~estimated_price_clause(),
+                    PriceObservation.invalidated_at.is_(None),
+                )
+            )
         )
-        items = self._session.scalars(
-            select(Item)
-            .where(Item.id.in_(quantities), Item.id.not_in(priced))
-            .order_by(Item.normalized_name, Item.id)
+        items = list(
+            self._session.scalars(
+                select(Item).where(Item.id.in_(quantities)).order_by(Item.normalized_name, Item.id)
+            )
         )
-        return [(item, quantities[item.id]) for item in items]
+        prices = self._prices.current_for_items(list(quantities), include_estimates=True)
+        as_of = datetime.now(UTC)
+        issues = []
+        for item in items:
+            price = prices.get(item.id)
+            if price is None:
+                continue
+            age_days, status = price_freshness(price, as_of)
+            if status in ("Estimated price", "Stale price") and age_days is not None:
+                issues.append(IngredientPriceIssue(item, price, status, age_days))
+        missing = [(item, quantities[item.id]) for item in items if item.id not in priced]
+        return missing, issues
 
     def price_priorities(self, *, limit: int = 100) -> PricePriorityReport:
         if limit < 1:

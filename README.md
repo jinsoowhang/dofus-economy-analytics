@@ -246,8 +246,9 @@ Copy the list for market lookup or paste named prices in full kamas to preview a
 save a batch. Saving appends observations to the selected server's history.
 Tal Kasha recipe costs and profit use the owner's legacy observed prices and new
 observations explicitly recorded by signed-in contributors. Game averages, Blair
-benchmarks and other unverified Tal Kasha prices are labeled as estimates. Recipe views flag prices observed more
-than 14 days ago.
+benchmarks and other unverified Tal Kasha prices are labeled as estimates. The
+ingredient price status table and recipe views flag prices observed more than
+14 days ago. All price entry and price filters use full kamas.
 
 In **Currently Selling**, row actions restore the previous scroll position after the
 page refreshes. Checkboxes support selecting individual rows or the full table, then

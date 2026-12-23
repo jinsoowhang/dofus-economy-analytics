@@ -867,3 +867,10 @@
   prices or rewriting completed-sale snapshots. Missing Prices filters the
   current recipe set and bulk entry appends only after a checked diff. Listing
   entry uses full kamas on Sales Activity, Price Review, and Recipe Calculator.
+
+- December 23 follow-up with Muse made full kamas the display and entry unit on
+  Item Search, item detail, Recipes, Recipe Calculator, Price Review, and Sales
+  filters as well as listing forms. Legacy explicitly marked submissions retain
+  their original conversion. Missing Prices shows stale and excluded estimated
+  observations with source, observation date, and age for the selected recipe
+  range. The Tal Kasha banner describes the benchmark exclusion.

@@ -849,7 +849,7 @@ def test_sales_filters_render_matching_status_and_persist_in_links(
     assert 'name="item_query" value="alpha"' in response.text
     assert '<option value="hat" selected>Hat</option>' in response.text
     assert '<option value="active" selected>Currently Selling</option>' in response.text
-    assert 'name="min_price" inputmode="decimal" value="0.1"' in response.text
+    assert 'name="min_price" inputmode="numeric" value="100"' in response.text
     assert 'name="date_from" type="date" value="2026-08-21"' in response.text
     assert '<details id="sold-history"' not in response.text
     active_section = response.text.split("<h2>Currently Selling</h2>", maxsplit=1)[1]
@@ -1621,7 +1621,7 @@ def test_recipe_current_price_edit_preserves_view_and_recalculates_economics(
     )
     updated_page = client.get(response.headers["location"])
     assert "Synthetic Widget price has been updated." in updated_page.text
-    assert 'value="4"' in updated_page.text
+    assert 'value="4,000"' in updated_page.text
     assert ">3,500</a>" in updated_page.text
     assert ">500</a>" in updated_page.text
 

@@ -122,6 +122,7 @@
   {% if result %}
     <section id="calculator-results" class="collapsible-section" aria-labelledby="calculator-results-heading">
       <h2 id="calculator-results-heading">Combined Shopping List</h2>
+      <p class="section-help">Prices observed more than 14 days ago are stale. Estimated prices are excluded from costs and profit.</p>
       <div class="calculator-summary">
         <div><span>Selected Items</span><strong>{{ result.selected_items | length }}</strong></div>
         <div><span>Unique Ingredients</span><strong>{{ result.unique_ingredient_count }}</strong></div>
@@ -208,7 +209,7 @@
                   <td class="numeric">{{ "{:,}".format(ingredient.total_cost) if ingredient.total_cost is not none else "—" }}</td>
                   <td
                     class="status{% if ingredient.price_status == 'Current price' %} status-current{% endif %}"
-                    data-sort-value="{{ 0 if ingredient.price_status == 'Missing price' else (1 if ingredient.price_status == 'Stale price' else 2) }}"
+                    data-sort-value="{{ {'Missing price': 0, 'Estimated price': 1, 'Stale price': 2, 'Current price': 3}[ingredient.price_status] }}"
                   >{{ ingredient.price_status }}</td>
                   <td class="numeric">{{ ingredient.price_age_days if ingredient.price_age_days is not none else "—" }}</td>
                 </tr>

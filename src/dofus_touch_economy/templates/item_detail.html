@@ -163,8 +163,8 @@
               <td class="numeric">{{ ingredient.price_age_days if ingredient.price_age_days is not none else "—" }}</td>
               <td
                 class="status"
-                data-sort-value="{{ 0 if ingredient.price_status == 'Missing price' else (1 if ingredient.price_status == 'Stale price' else 2) }}"
-              >{{ ingredient.price_status }}{% if ingredient.current_price %}
+                data-sort-value="{{ {'Missing price': 0, 'Estimated price': 1, 'Stale price': 2, 'Current price': 3}[ingredient.price_status] }}"
+              >{{ ingredient.price_status }}{% if ingredient.price_status == "Estimated price" %} (excluded){% elif ingredient.price_status == "Stale price" %} (more than 14 days old){% endif %}{% if ingredient.current_price %}
                 <small>{{ ingredient.current_price.source_label }} · {{ ingredient.current_price.market_context }} · {{ ingredient.current_price.observed_at.strftime("%Y-%m-%d") }}</small>
               {% endif %}</td>
             </tr>

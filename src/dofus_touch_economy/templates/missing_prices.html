@@ -17,5 +17,37 @@
   {% else %}
     <p>Every catalog ingredient in this recipe range has a manual price.</p>
   {% endif %}
+  <section aria-labelledby="ingredient-price-status-heading">
+    <h2 id="ingredient-price-status-heading">Ingredient price status</h2>
+    <p>Prices observed more than 14 days ago are stale. Estimated prices are excluded from costs and profit.</p>
+    {% if price_issues %}
+      <div class="recipe-table-wrap">
+        <table data-sortable-table>
+          <thead>
+            <tr>
+              <th data-sort-type="text">Ingredient</th>
+              <th data-sort-type="text">Status</th>
+              <th data-sort-type="text">Source</th>
+              <th data-sort-type="date">Last observed</th>
+              <th data-sort-type="number">Age (days)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for issue in price_issues %}
+              <tr>
+                <td><a href="/items/{{ issue.item.uuid }}">{{ issue.item.display_name }}</a></td>
+                <td>{{ "Estimated price (excluded)" if issue.price.is_estimated else issue.status }}</td>
+                <td>{{ issue.price.source_label }}</td>
+                <td>{{ issue.price.observed_at.strftime("%Y-%m-%d") }}</td>
+                <td>{{ issue.age_days }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>No stale or estimated ingredient prices in this recipe range.</p>
+    {% endif %}
+  </section>
   {% include "fragments/bulk_price_form.html" %}
 {% endblock %}

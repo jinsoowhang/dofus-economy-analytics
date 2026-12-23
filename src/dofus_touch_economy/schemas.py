@@ -225,6 +225,7 @@ class ItemDetailResponse(BaseModel):
     active_sale_count: int = Field(ge=0)
     sold_sale_count: int = Field(ge=0)
     current_price: CurrentPriceResponse | None
+    price_status: Literal["Missing price", "Estimated price", "Stale price", "Current price"]
     recipe: RecipeResponse | None
     metrics: RecipeMetricsResponse | None
     price_history: list[PriceObservationResponse]
