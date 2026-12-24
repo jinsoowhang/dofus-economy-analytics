@@ -913,3 +913,13 @@
   the documented pre-deploy command for integrity-checked operator backups of
   both SQLite databases before mutation. Hosted Alembic also snapshots the
   target database before a direct migration.
+
+- December 24 Tal Kasha automation uses Google-authenticated token management
+  and a Bearer-only API mount at `/api/automation/v1/`. Store 256-bit token
+  secrets as SHA-256 digests and keep token and audit records out of workspace
+  exports. The existing account is the ownership boundary. Bulk API writes
+  require a one-use, token-specific, 15-minute preview receipt and recheck
+  the operation in the same transaction as the write audit. Existing sales
+  previews, warnings, and undo rules are shared with the UI. Recheck
+  revocation before confirming any write. Current limit is 60 requests per
+  token per minute. Scope the gateway rule exactly to the automation prefix.

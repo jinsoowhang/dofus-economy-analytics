@@ -491,12 +491,14 @@ class CraftingPlanner:
         )
         return current == identities
 
-    def save(self, plan: CraftPlan) -> CraftingPlan:
+    def save(self, plan: CraftPlan, *, commit: bool = True) -> CraftingPlan:
         record = CraftingPlan(
             profession=plan.profession, plan_json=json.dumps(asdict(plan), default=str)
         )
         self.session.add(record)
-        self.session.commit()
+        self.session.flush()
+        if commit:
+            self.session.commit()
         return record
 
     def saved(self) -> list[CraftingPlan]:

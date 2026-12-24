@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
@@ -12,6 +12,7 @@ from dofus_touch_economy.models import Item, PriceObservation
 from dofus_touch_economy.normalization import normalize_item_name
 from dofus_touch_economy.schemas import CurrentPriceResponse
 from dofus_touch_economy.services.pricing import PriceService
+from dofus_touch_economy.services.sales import lock_sales_write
 
 _COPIED_NAME = re.compile(r"\((.+) ×[0-9]+\)")
 _PRICE = re.compile(r"(?:[0-9]{1,19}|[0-9]{1,3}(?:,[0-9]{3}){1,6})")
@@ -78,8 +79,8 @@ class BulkPriceService:
         token = hashlib.sha256(json.dumps([self.market_context, snapshot]).encode()).hexdigest()
         return changes, token
 
-    def save(self, pasted: str, preview_token: str) -> int:
-        self.session.execute(text("BEGIN IMMEDIATE"))
+    def save(self, pasted: str, preview_token: str, *, commit: bool = True) -> int:
+        lock_sales_write(self.session)
         try:
             changes, token = self.preview(pasted)
             if token != preview_token:
@@ -99,7 +100,8 @@ class BulkPriceService:
                 )
                 for change in changes
             )
-            self.session.commit()
+            if commit:
+                self.session.commit()
         except Exception:
             self.session.rollback()
             raise

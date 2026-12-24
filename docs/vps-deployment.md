@@ -30,13 +30,19 @@ NPM uses an internal session-check subrequest only to choose which root page to
 serve; private requests still pass through the full login gateway and application
 approval checks. Every operational record and asset remains behind authentication.
 
-Hosted writes require an Origin header matching the exact configured HTTPS origin,
+Hosted browser writes require an Origin header matching the exact configured HTTPS origin,
 or a matching Referer when Origin is absent. Cross-site Fetch Metadata is denied.
-This applies to HTML and API writes. The deployment disables shared caching and
-uses Secure, HttpOnly, host-only, SameSite=Lax login cookies. A programmatic write
-also needs an authenticated session and a matching Origin; setting Origin alone
-does not authenticate it. `dofus-web` remains loopback-only for local use. The
+This applies to browser HTML forms and the Google-authenticated API. The deployment disables shared caching and
+uses Secure, HttpOnly, host-only, SameSite=Lax login cookies. A write through the Google-authenticated API also requires an authenticated
+session and a matching Origin. `dofus-web` remains loopback-only for local use. The
 container uses a separate Uvicorn command on its unpublished Docker network.
+
+OAuth2 Proxy forwards the dedicated `/api/automation/v1/` prefix to a mounted
+FastAPI application for account-scoped Bearer authentication. The existing
+Google sign-in flow continues to authorize token management and other hosted
+routes. See the [automation API](automation-api.md). Keep the forward-auth route
+pattern scoped to this prefix, and deploy the app before switching the gateway
+configuration.
 
 ## Requirements and Google configuration
 

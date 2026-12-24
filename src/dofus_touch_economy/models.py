@@ -522,3 +522,28 @@ class UserAccount(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notification_attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notification_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AutomationToken(PrivatelyOwned, Base):
+    __tablename__ = "automation_tokens"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    scopes: Mapped[str] = mapped_column(String, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AutomationAudit(PrivatelyOwned, Base):
+    __tablename__ = "automation_audit"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    token_id: Mapped[UUID] = mapped_column(ForeignKey("automation_tokens.id"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(255), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    rows_changed: Mapped[int] = mapped_column(Integer, default=0)
+    preview_hash: Mapped[str | None] = mapped_column(String(64))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

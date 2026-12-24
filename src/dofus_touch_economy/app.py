@@ -20,6 +20,7 @@ from dofus_touch_economy.bigquery_sync import BigQuerySyncManager
 from dofus_touch_economy.config import Settings
 from dofus_touch_economy.database import create_engine_for_url, create_session_factory
 from dofus_touch_economy.services.accounts import Account, AccountConflict, AccountService
+from dofus_touch_economy.services.automation import API_PREFIX
 from dofus_touch_economy.worlds import (
     DEFAULT_WORLD,
     WORLD_COOKIE,
@@ -85,7 +86,15 @@ def create_app(
     session_factory: sessionmaker[Session] | None = None,
     bigquery_sync_manager: BigQuerySyncManager | None = None,
 ) -> FastAPI:
-    from dofus_touch_economy.routers import api, backups, crafting_planner, sales_batches, web
+    from dofus_touch_economy.routers import (
+        api,
+        automation_api,
+        automation_settings,
+        backups,
+        crafting_planner,
+        sales_batches,
+        web,
+    )
     from dofus_touch_economy.services.backup_storage import run_daily_backups
 
     resolved_settings = settings or Settings.from_env()
@@ -172,6 +181,23 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_same_origin(request: Request, call_next):
+        if request.url.path == API_PREFIX or request.url.path.startswith(f"{API_PREFIX}/"):
+            if not resolved_settings.accounts_enabled:
+                return JSONResponse(status_code=404, content={"detail": "Not found."})
+            if request.method == "POST":
+                length = request.headers.get("content-length", "")
+                if not length.isascii() or not length.isdecimal():
+                    return JSONResponse(
+                        status_code=411, content={"detail": "Content length required."}
+                    )
+                if len(length) > 8 or int(length) > 512 * 1024:
+                    return JSONResponse(
+                        status_code=413, content={"detail": "Request exceeds 512 KiB."}
+                    )
+            request.state.automation_app = application
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
         request.state.account = Account("owner", "", "approved", True, False)
         if request.url.path == "/healthz":
             return await call_next(request)
@@ -308,6 +334,8 @@ def create_app(
     )
     application.include_router(web.router)
     application.include_router(backups.router)
+    application.include_router(automation_settings.router)
+    application.mount(API_PREFIX, automation_api.api)
     application.include_router(crafting_planner.router)
     application.include_router(sales_batches.router)
     application.include_router(api.router, prefix="/api/v1")

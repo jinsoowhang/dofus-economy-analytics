@@ -71,6 +71,7 @@ services:
       - --cookie-csrf-per-request=true
       - --cookie-csrf-per-request-limit=5
       - --api-route=^/api/
+      - --skip-auth-route=^/api/automation/v1/
       - --pass-host-header=true
       - --pass-access-token=false
       - --pass-authorization-header=false

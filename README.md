@@ -99,6 +99,8 @@ For private VPS hosting with Gmail sign-in, use the separate
 FastAPI behind the login proxy, allows only explicitly listed Google accounts, and
 stores credentials and operational data outside Git.
 
+For approved Tal Kasha automation, see the [API tokens and curl examples](docs/automation-api.md).
+
 After completing the private Slack setup below, start the screenshot worker in a
 second terminal while the website is running:
 

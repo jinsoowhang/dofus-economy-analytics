@@ -116,8 +116,9 @@ def _snapshot(listing: SaleListing) -> dict:
 
 
 class BulkSales:
-    def __init__(self, session: Session, market: str) -> None:
+    def __init__(self, session: Session, market: str, *, commit: bool = True) -> None:
         self.session = session
+        self.commit = commit
         self.sales = SalesService(session, market)
         self.repository = SalesRepository(session)
 
@@ -338,14 +339,20 @@ class BulkSales:
             ),
         )
         self.session.add(operation)
-        self.session.commit()
+        self.session.flush()
+        if self.commit:
+            self.session.commit()
         return operation
 
-    def undo(self, operation_uuid: UUID) -> None:
+    def undo(self, operation_uuid: UUID, *, kind: str | None = None) -> int:
         lock_sales_write(self.session)
         try:
             operation = self.last_undoable()
-            if operation is None or operation.uuid != operation_uuid:
+            if (
+                operation is None
+                or operation.uuid != operation_uuid
+                or (kind and operation.kind != kind)
+            ):
                 raise SaleListingConflict("Only the latest bulk operation can be undone.")
             details = json.loads(operation.details_json)
             expected = {row["uuid"]: row for row in details["after"]}
@@ -390,7 +397,9 @@ class BulkSales:
                     observation.invalidated_at = undone_at
                     observation.invalidation_reason = f"Undid bulk operation {operation.uuid}"
             operation.undone_at = undone_at
-            self.session.commit()
+            if self.commit:
+                self.session.commit()
+            return len(rows)
         except Exception:
             self.session.rollback()
             raise

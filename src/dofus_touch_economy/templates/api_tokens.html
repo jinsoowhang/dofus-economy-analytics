@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}API Tokens{% endblock %}
+{% block content %}
+  <h1>Tal Kasha API tokens</h1>
+  {% if created %}
+    <p role="status">Copy this token now. It is shown once.</p>
+    <label for="new-token">New token</label>
+    <textarea id="new-token" readonly rows="2" cols="50" autocomplete="off">{{ created }}</textarea>
+  {% endif %}
+  <form method="post" action="/settings/api-tokens?world={{ world.key }}">
+    <input type="hidden" name="world" value="{{ world.key }}">
+    <input type="hidden" name="account_id" value="{{ request.state.account.id }}">
+    <p><label>Name <input name="name" maxlength="80" required></label></p>
+    <p><label>Expires in days <input name="days" type="number" min="1" max="365" value="90" required></label></p>
+    <fieldset>
+      <legend>Scopes</legend>
+      {% for scope in scopes %}
+        <label><input type="checkbox" name="scopes" value="{{ scope }}" checked> {{ scope }}</label>
+      {% endfor %}
+    </fieldset>
+    <p><button type="submit">Create token</button></p>
+  </form>
+
+  <h2>Issued tokens</h2>
+  {% if tokens %}
+    <div class="sales-table-wrap">
+      <table class="sales-table">
+        <thead><tr><th>Name</th><th>Scopes</th><th>Expires (UTC)</th><th>Last used (UTC)</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for token in tokens %}
+            <tr>
+              <th scope="row">{{ token.name }}</th><td>{{ token.scopes }}</td>
+              <td>{{ token.expires_at.strftime('%Y-%m-%d %H:%M') }}</td>
+              <td>{{ token.last_used_at.strftime('%Y-%m-%d %H:%M') if token.last_used_at else 'Never' }}</td>
+              <td>
+                {% if token.revoked_at %}Revoked{% else %}
+                  <form method="post" action="/settings/api-tokens/{{ token.id }}/revoke?world={{ world.key }}">
+                    <input type="hidden" name="world" value="{{ world.key }}">
+                    <input type="hidden" name="account_id" value="{{ request.state.account.id }}">
+                    <button type="submit">Revoke</button>
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p>No tokens issued.</p>{% endif %}
+
+  <h2>Recent token requests</h2>
+  {% if audits %}
+    <div class="sales-table-wrap">
+      <table class="sales-table">
+        <thead><tr><th>Time (UTC)</th><th>Token</th><th>Endpoint</th><th>Rows changed</th></tr></thead>
+        <tbody>
+          {% for audit, name in audits %}
+            <tr><td>{{ audit.occurred_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                <td>{{ name }}</td><td>{{ audit.endpoint }}</td><td>{{ audit.rows_changed }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}<p>No token requests yet.</p>{% endif %}
+{% endblock %}

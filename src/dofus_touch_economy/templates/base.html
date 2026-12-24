@@ -100,11 +100,14 @@
             </div>
           </details>
           <details class="site-menu">
-            <summary class="site-tab{% if active_tab in ['access_requests', 'bigquery_sync', 'dashboard', 'insights'] %} is-active{% endif %}">
+            <summary class="site-tab{% if active_tab in ['access_requests', 'api_tokens', 'bigquery_sync', 'dashboard', 'insights'] %} is-active{% endif %}">
               <span>Data</span>
               <span class="site-menu-caret" aria-hidden="true">&#9662;</span>
             </summary>
             <div class="site-submenu" role="group" aria-label="Data navigation">
+              {% if request.app.state.settings.accounts_enabled and world.key == 'dofus-tal-kasha' %}
+              <a href="/settings/api-tokens?world={{ world.key }}" class="site-submenu-link"{% if active_tab == 'api_tokens' %} aria-current="page"{% endif %}>API Tokens</a>
+              {% endif %}
               {% if request.app.state.settings.accounts_enabled and request.state.account.is_admin %}<a href="/admin/access-requests" class="site-submenu-link{% if active_tab == 'access_requests' %} is-active{% endif %}">Access requests</a>{% endif %}
               {% if request.state.account.is_admin %}<a href="/bigquery-sync" class="site-submenu-link{% if active_tab == 'bigquery_sync' %} is-active{% endif %}"{% if active_tab == 'bigquery_sync' %} aria-current="page"{% endif %}>BigQuery Sync</a>{% endif %}
               <a href="/dashboard" class="site-submenu-link{% if active_tab == 'dashboard' %} is-active{% endif %}"{% if active_tab == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
