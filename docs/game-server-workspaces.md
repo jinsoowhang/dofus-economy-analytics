@@ -194,3 +194,39 @@ is still Blair; preview PC explicitly with:
 ```bash
 uv run dofus-load-bigquery --database-path data/app/dofus_tal_kasha.sqlite3 --dry-run
 ```
+
+## Tal Kasha Crafting Planner
+
+Open **Item → Crafting Planner**. Enter a profession, confirmed level, and budget
+in full kamas. Enter total profession XP if known. An empty XP field starts the
+estimate at the beginning of the entered level. A step above that level is a
+projected unlock and requires an in-game level check before crafting.
+
+Automatic plans prefer positive margins and variety among affordable recipes
+with verified ingredients and complete prices. The default limit is three per
+recipe, with up to 200 crafts per plan. The Resource Market filter classifies
+ingredients by the pinned client catalog, which does not guarantee market stock.
+A dungeon-boss flag means at least one recorded source is a dungeon boss.
+Substrate-heavy means two or more substrate units per craft. Sale estimates use
+the lower of the cheapest active listing and the median completed sale when both
+exist, or the currently observed product price when neither exists.
+
+Use Recipe and inventory options to include or exclude exact names, enter owned
+stock, or request an exact quantity such as `Koalak Belt - 5`. Exact plans can
+include below-cost or unpriced items with warnings. Their shopping subtotal
+excludes missing prices, and the remaining budget stays unknown until those
+prices are supplied. Saved plans belong to the signed-in account. Their status
+is tracked independently of listings, sales, inventory, and price observations.
+
+For a new pinned release, acquire `items.json` and `dungeons.json` from the same
+Dofusdude release, then generate the planner metadata. The builder checks their
+release checksums and associates the result with the recipe import checksum.
+
+```bash
+uv run python -m dofus_touch_economy.planner_metadata data/raw/dofus_pc/3.8.4.9 data/app
+```
+
+For VPS deployment, place the derived JSON beside the Tal Kasha SQLite database
+and make it readable by app UID 10001. Keep the original artifacts and the
+derived catalog outside Git. The planner refuses to use metadata from a different
+active release.

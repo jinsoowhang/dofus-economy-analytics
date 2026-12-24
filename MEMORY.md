@@ -888,3 +888,10 @@
   out of operational costing and crafting. Use the offline release-to-release
   diff before changing the pin. Renames by Ankama ID retain linked prices and
   listings. Production 3.8.4.9 matched all 4,526 pinned recipe rows.
+
+- December 23 the Tal Kasha Crafting Planner uses verified recipes, pinned item
+  XP ratios, and trusted prices. It distinguishes the entered profession level
+  from projected unlocks, caps automatic crafts per recipe at three by default,
+  and keeps unpriced ingredients out of known shopping totals. Saved plans are
+  private snapshots with independent status. Rebuild the ignored planner
+  metadata when the active PC release changes.

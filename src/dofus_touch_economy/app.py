@@ -83,7 +83,7 @@ def create_app(
     session_factory: sessionmaker[Session] | None = None,
     bigquery_sync_manager: BigQuerySyncManager | None = None,
 ) -> FastAPI:
-    from dofus_touch_economy.routers import api, web
+    from dofus_touch_economy.routers import api, crafting_planner, web
 
     resolved_settings = settings or Settings.from_env()
     validate_world_paths(resolved_settings)
@@ -287,6 +287,7 @@ def create_app(
         name="item-icons",
     )
     application.include_router(web.router)
+    application.include_router(crafting_planner.router)
     application.include_router(api.router, prefix="/api/v1")
     from dofus_touch_economy.routers.accounts import router as accounts_router
 

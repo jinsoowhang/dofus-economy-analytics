@@ -125,3 +125,27 @@
   and test nodes. Read-only comparisons with the production backups found
   zero changed or missing prior price observations and sales listing rows in
   either world.
+
+## Tal Kasha Crafting Planner
+
+- Added a verified-recipe planner for a profession, confirmed level, optional
+  total XP and target level, budget, recipe limits, resource-market catalog
+  filtering, and owned ingredients. Projected unlocks are labeled separately.
+  Spending uses trusted ingredient prices and the estimated market margin uses
+  current listings, completed-sale medians, or observed product prices.
+- Added exact recipe quantities, grouped two-line lists, missing-price marks
+  and separately reported unknown costs, plus flags for below-cost crafts,
+  dungeon-boss drops, and substrate-heavy recipes. Planner metadata is derived
+  from the pinned client assets; the original and derived data stay outside Git.
+- Saved plans belong to their account and track planned, bought, crafted, and
+  listed status. Migration 0015 adds a separate table. Sales, listings, and
+  price observation workflows remain independent.
+- Chromium verified the projected level sequence, exact missing-price shopping
+  list, plan save and status, desktop and mobile widths, and world separation.
+  The hosted rollout's pinned gate passed all 4,526 recipes. An authenticated
+  preview matched all eight Koalak Belt and Pippin Bloopts quantities. A
+  read-only Shoemaker 70 preview targeting 76 stopped at projected level 72
+  after three crafts with the current prices, with no premature level unlock.
+  Existing prices and listings in both hosted worlds matched their backups.
+- Full `./scripts/check.sh` passed with 531 Python tests, 9 seeds, and 126
+  dbt build and test nodes.

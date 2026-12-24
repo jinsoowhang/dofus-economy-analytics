@@ -247,6 +247,24 @@ class PrivatelyOwned:
     owner_id: Mapped[str] = mapped_column(String(40), default="owner", nullable=False, index=True)
 
 
+class CraftingPlan(PrivatelyOwned, Base):
+    __tablename__ = "crafting_plans"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('planned','bought','crafted','listed')", name="ck_crafting_plan_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    uuid: Mapped[UUID] = mapped_column(Uuid, default=uuid4, nullable=False, unique=True)
+    status: Mapped[str] = mapped_column(String, default="planned", nullable=False)
+    profession: Mapped[str] = mapped_column(String, nullable=False)
+    plan_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
 class SaleListing(PrivatelyOwned, Base):
     __tablename__ = "sale_listings"
     __table_args__ = (

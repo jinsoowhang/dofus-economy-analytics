@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Crafting Planner · Dofus Economy{% endblock %}
+{% macro kamas(value) -%}
+  {% if value is none %}Unknown{% else %}{{ "{:,.2f}".format(value | float).removesuffix(".00") }} kamas{% endif %}
+{%- endmacro %}
+{% block content %}
+  <h1>Crafting Planner</h1>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if record %}
+    <p><a href="/crafting-planner">New plan</a></p>
+    <form method="post" action="/crafting-planner/{{ record.uuid }}/status">
+      <input type="hidden" name="world" value="{{ world.key }}">
+      <label>Status
+        <select name="status">
+          {% for state in ('planned', 'bought', 'crafted', 'listed') %}
+          <option value="{{ state }}"{% if record.status == state %} selected{% endif %}>{{ state | capitalize }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit">Update status</button>
+    </form>
+  {% else %}
+    <form method="post" action="/crafting-planner" class="recipe-filter-form">
+      <input type="hidden" name="world" value="{{ world.key }}">
+      <fieldset class="level-range-filter">
+        <legend>Profession and levels</legend>
+        <label>Profession <input name="profession" required maxlength="100" list="planner-professions" value="{{ values.get('profession', 'Shoemaker') }}"></label>
+        <datalist id="planner-professions">
+          {% for profession in ('Alchemist', 'Artificer', 'Carver', 'Farmer', 'Fisherman', 'Handyman', 'Hunter', 'Jeweller', 'Lumberjack', 'Miner', 'Shoemaker', 'Smith', 'Tailor') %}
+          <option value="{{ profession }}"></option>
+          {% endfor %}
+        </datalist>
+        <label>Current level <input name="current_level" type="number" min="1" max="200" required value="{{ values.get('current_level', '') }}"></label>
+        <label>Current total XP (optional) <input name="current_xp" inputmode="numeric" value="{{ values.get('current_xp', '') }}"></label>
+        <label>Target level (optional) <input name="target_level" type="number" min="1" max="200" value="{{ values.get('target_level', '') }}"></label>
+      </fieldset>
+      <fieldset class="level-range-filter">
+        <legend>Craft selection</legend>
+        <label>Budget (full kamas) <input name="budget" inputmode="numeric" required value="{{ values.get('budget', '') }}"></label>
+        <label>Max crafts per recipe <input name="max_per_recipe" type="number" min="1" max="200" required value="{{ values.get('max_per_recipe', 3) }}"></label>
+        <label class="checkbox-filter"><input type="checkbox" name="resources_only"{% if values.get('resources_only', true) %} checked{% endif %}> Resource-market ingredients only</label>
+      </fieldset>
+      <details>
+        <summary>Recipe and inventory options</summary>
+        <p>Use one exact name per line. For an exact plan, include a quantity on every line, such as <code>Koalak Belt - 5</code>. Exact plans can exceed the automatic per-recipe limit.</p>
+        <label>Include recipes <textarea name="include" maxlength="4000" rows="4">{{ values.get('include', '') }}</textarea></label>
+        <label>Exclude recipes <textarea name="exclude" maxlength="4000" rows="3">{{ values.get('exclude', '') }}</textarea></label>
+        <label>Owned ingredients (Item Name - quantity) <textarea name="owned" maxlength="4000" rows="4">{{ values.get('owned', '') }}</textarea></label>
+      </details>
+      <div class="filter-actions">
+        <button type="submit" name="action" value="preview">Generate plan</button>
+        {% if plan and plan.steps %}<button type="submit" name="action" value="save" class="secondary-button">Save plan</button>{% endif %}
+      </div>
+    </form>
+  {% endif %}
+
+  {% if plan %}
+  <section aria-labelledby="craft-sequence">
+    <h2 id="craft-sequence">{{ plan.profession }} craft sequence</h2>
+    <p>Recipe data {{ plan.version }}. XP and future levels are estimates. Check your in-game level before any step marked Projected unlock.</p>
+    {% if historical %}<p role="alert">This saved plan contains recipes outside the current verified release. Generate a fresh plan before buying ingredients.</p>{% endif %}
+    {% if plan.steps %}
+      <div class="recipe-table-wrap">
+        <table>
+          <thead><tr><th>Recipe</th><th>Required level</th><th>Quantity</th><th>Level before → after</th><th>Estimated XP</th><th>Cost per craft</th><th>Recipe cost</th><th>Margin per craft</th><th>Availability</th></tr></thead>
+          <tbody>
+            {% for step in plan.steps %}
+            <tr>
+              <th scope="row"><a href="/items/{{ step.item_uuid }}">{{ step.name }}</a></th>
+              <td>{{ step.required_level }}</td>
+              <td>{{ step.quantity }}</td>
+              <td>{{ step.level_before }} → {{ step.level_after }}</td>
+              <td>{{ "{:,}".format(step.xp) }}</td>
+              <td>{{ kamas(step.unit_cost) }}</td>
+              <td>{{ kamas(step.craft_cost) }}</td>
+              <td>{{ kamas(step.margin) }}</td>
+              <td>{{ "Available at starting level" if step.available_now else "Projected unlock" }}{% if step.flags %}<br><small>{{ step.flags | join(' · ') }}</small>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p>No eligible crafts fit the level, budget, and selected filters.</p>
+    {% endif %}
+    {% if plan.target_reached is sameas false %}<p>The estimated sequence stops short of the target level.</p>{% endif %}
+    <dl>
+      <dt>Total ingredient cost (including owned stock)</dt><dd>{{ kamas(plan.total_ingredient_cost) }}</dd>
+      <dt>{{ "Known shopping cost" if plan.missing_prices else "Total shopping cost" }}</dt><dd>{{ kamas(plan.known_ingredient_cost) }}</dd>
+      <dt>Budget remaining</dt><dd>{{ kamas(plan.budget_remaining) }}</dd>
+      <dt>Estimated XP</dt><dd>{{ "{:,}".format(plan.xp_gained) }}</dd>
+      <dt>Projected end level</dt><dd>{{ plan.end_level }}</dd>
+      <dt>Owned ingredients left over</dt><dd>{% for name, quantity in plan.leftover %}{{ name }} ×{{ quantity }}{% if not loop.last %}, {% endif %}{% else %}None{% endfor %}</dd>
+    </dl>
+    {% if plan.missing_prices %}
+      <p role="note">Missing prices are excluded from the known subtotal. Check {{ plan.missing_prices | join(', ') }} before spending.</p>
+    {% endif %}
+    {% if plan.shopping_list and not historical %}
+      <h2>Shopping list</h2>
+      <label for="planner-shopping-list">Copy the list. A dash marks a missing price.</label>
+      <textarea id="planner-shopping-list" class="bulk-price-text" rows="12" cols="52" readonly>{{ plan.shopping_list }}</textarea>
+    {% endif %}
+    {% if plan.warnings %}
+    <details>
+      <summary>Flagged recipes left out ({{ plan.warnings | length }})</summary>
+      <ul>{% for name, flags in plan.warnings %}<li>{{ name }} · {{ flags | join(' · ') }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if records %}
+  <section aria-labelledby="saved-plans-heading">
+    <h2 id="saved-plans-heading">Saved plans</h2>
+    <ul>
+      {% for row in records %}
+      <li><a href="/crafting-planner/{{ row.uuid }}">{{ row.profession }} · {{ row.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</a> · {{ row.status | capitalize }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endblock %}

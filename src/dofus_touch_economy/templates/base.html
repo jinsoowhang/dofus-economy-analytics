@@ -24,7 +24,7 @@
           <a href="/" class="site-tab{% if active_tab == 'home' %} is-active{% endif %}"{% if active_tab == 'home' %} aria-current="page"{% endif %}>Home</a>
           <details class="site-menu">
             <summary
-              class="site-tab{% if active_tab in ['items', 'price_priorities', 'missing_prices', 'recipes', 'recipe_calculator'] %} is-active{% endif %}"
+              class="site-tab{% if active_tab in ['items', 'price_priorities', 'missing_prices', 'recipes', 'recipe_calculator', 'crafting_planner'] %} is-active{% endif %}"
             >
               <span>Item</span>
               <span class="site-menu-caret" aria-hidden="true">&#9662;</span>
@@ -46,6 +46,9 @@
                 class="site-submenu-link{% if active_tab == 'recipe_calculator' %} is-active{% endif %}"
                 {% if active_tab == "recipe_calculator" %}aria-current="page"{% endif %}
               >Recipe Calculator</a>
+              {% if world.key == 'dofus-tal-kasha' %}
+              <a href="/crafting-planner" class="site-submenu-link{% if active_tab == 'crafting_planner' %} is-active{% endif %}"{% if active_tab == 'crafting_planner' %} aria-current="page"{% endif %}>Crafting Planner</a>
+              {% endif %}
               <a
                 href="/recipes"
                 class="site-submenu-link{% if active_tab == 'recipes' %} is-active{% endif %}"
@@ -129,7 +132,7 @@
         {% endif %}
       </div>
     </header>
-    <main id="main-content" tabindex="-1" class="page-shell{% if active_tab in ['price_priorities', 'price_review', 'recipes', 'recipe_calculator', 'profit_opportunities', 'best_sellers', 'out_of_stock', 'daily_crafting', 'insights', 'dashboard'] %} page-shell--wide{% endif %}">
+    <main id="main-content" tabindex="-1" class="page-shell{% if active_tab in ['price_priorities', 'price_review', 'recipes', 'recipe_calculator', 'crafting_planner', 'profit_opportunities', 'best_sellers', 'out_of_stock', 'daily_crafting', 'insights', 'dashboard'] %} page-shell--wide{% endif %}">
       <div class="workspace-context"><span class="workspace-indicator" aria-hidden="true"></span>{{ world.game_label }} <span aria-hidden="true">/</span> {{ world.server }} <span class="workspace-context-label">Your economy workspace</span></div>
       {% if world.game == 'dofus' %}
         <aside class="world-benchmark-notice" role="note">
