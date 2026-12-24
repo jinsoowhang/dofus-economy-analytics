@@ -265,6 +265,22 @@ class CraftingPlan(PrivatelyOwned, Base):
     )
 
 
+class SalesBulkOperation(PrivatelyOwned, Base):
+    __tablename__ = "sales_bulk_operations"
+    __table_args__ = (
+        CheckConstraint("kind IN ('sell','list')", name="ck_sales_bulk_operation_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    uuid: Mapped[UUID] = mapped_column(Uuid, default=uuid4, nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(String, nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class SaleListing(PrivatelyOwned, Base):
     __tablename__ = "sale_listings"
     __table_args__ = (

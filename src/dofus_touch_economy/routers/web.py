@@ -60,8 +60,11 @@ from dofus_touch_economy.services.sales import (
     ACTIVE_PRICE_MARKDOWN_PERCENT,
     ACTIVE_PRICE_REVIEW_DAYS,
     PRICE_REVIEW_SNOOZE_DAYS,
+    SELLING_CAP,
+    SELLING_CAP_WARNING,
     DailySalesTotal,
     PriceReviewSortField,
+    SaleCapExceeded,
     SaleItemNotFound,
     SaleListingConflict,
     SaleListingFilters,
@@ -1613,6 +1616,12 @@ async def start_recipe_calculator_sales(
         )
 
     try:
+        if request.state.world.key == "dofus-tal-kasha":
+            from dofus_touch_economy.routers.sales_batches import preview_listing_commands
+
+            return preview_listing_commands(
+                request, session, settings, commands, from_calculator=True
+            )
         listings = SalesService(session, settings.market_context).start_many(commands)
     except SaleItemNotFound:
         return templates.TemplateResponse(
@@ -1833,12 +1842,19 @@ def sales_page(
             else "Selected listings have been deleted."
         ),
     }
+    service = SalesService(session, settings.market_context)
     context = _sales_context(
-        SalesService(session, settings.market_context),
+        service,
         sort_state=sort_state,
         filter_state=filter_state,
         notification=notifications.get(notice),
     )
+    if request.state.world.key == "dofus-tal-kasha":
+        context.update(
+            selling_slots=service.active_count(),
+            selling_cap=SELLING_CAP,
+            selling_cap_warning=SELLING_CAP_WARNING,
+        )
     return templates.TemplateResponse(request, "sales.html", context=context)
 
 
@@ -2258,7 +2274,12 @@ async def start_sale(
     service = SalesService(session, settings.market_context)
     try:
         listing = ListingForm.model_validate(price_command_values(form, values))
-        service.start_many([listing] * listing.quantity)
+        commands = [listing] * listing.quantity
+        if request.state.world.key == "dofus-tal-kasha":
+            from dofus_touch_economy.routers.sales_batches import preview_listing_commands
+
+            return preview_listing_commands(request, session, settings, commands)
+        service.start_many(commands)
     except ValidationError as error:
         messages = {
             "item_uuid": "Choose an item from the search results.",
@@ -2326,6 +2347,14 @@ async def bulk_active_sales(
 
     try:
         if command.action == "mark_sold":
+            if request.state.world.key == "dofus-tal-kasha":
+                from dofus_touch_economy.routers.sales_batches import operation_url
+                from dofus_touch_economy.services.bulk_sales import BulkSales
+
+                operation = BulkSales(session, settings.market_context).mark_selected(
+                    command.listing_uuids
+                )
+                return RedirectResponse(operation_url(operation.uuid), status_code=303)
             changed = service.mark_sold_many(command.listing_uuids)
             notice = "listings-sold"
         else:
@@ -2383,8 +2412,24 @@ def duplicate_sale(
 ) -> HTMLResponse | RedirectResponse:
     service = SalesService(session, settings.market_context)
     try:
+        if request.state.world.key == "dofus-tal-kasha":
+            from dofus_touch_economy.repositories.sales import SalesRepository
+            from dofus_touch_economy.routers.sales_batches import preview_listing_commands
+
+            original = SalesRepository(session).get_by_uuid(listing_uuid)
+            if original is None:
+                raise SaleListingNotFound(str(listing_uuid))
+            if original.asking_price is not None:
+                command = SaleListingCreate(
+                    item_uuid=original.item.uuid, asking_price=original.asking_price
+                )
+                return preview_listing_commands(
+                    request, session, settings, [command], duplicate_uuid=listing_uuid
+                )
         service.duplicate(listing_uuid)
-    except SaleListingNotFound:
+    except SaleCapExceeded as error:
+        return _error_response(request, str(error), 409)
+    except (SaleListingNotFound, SaleItemNotFound):
         return templates.TemplateResponse(
             request,
             "sales.html",
@@ -2591,7 +2636,7 @@ def reopen_sale(
             ),
             status_code=404,
         )
-    except SaleListingConflict:
+    except SaleListingConflict as error:
         return templates.TemplateResponse(
             request,
             "sales.html",
@@ -2599,7 +2644,11 @@ def reopen_sale(
                 service,
                 sort_state=sort_state,
                 filter_state=filter_state,
-                errors=["Only a sold listing can be returned to Currently Selling."],
+                errors=[
+                    str(error)
+                    if isinstance(error, SaleCapExceeded)
+                    else "Only a sold listing can be returned to Currently Selling."
+                ],
             ),
             status_code=409,
         )

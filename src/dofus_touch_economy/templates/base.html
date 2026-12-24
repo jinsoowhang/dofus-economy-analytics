@@ -69,6 +69,9 @@
                 class="site-submenu-link{% if active_tab == 'sales' %} is-active{% endif %}"
                 {% if active_tab == "sales" %}aria-current="page"{% endif %}
               >Activity</a>
+              {% if world.key == 'dofus-tal-kasha' %}
+              <a href="/sales/operations" class="site-submenu-link">Paste sales or listings</a>
+              {% endif %}
               <a
                 href="/best-sellers"
                 class="site-submenu-link{% if active_tab == 'best_sellers' %} is-active{% endif %}"

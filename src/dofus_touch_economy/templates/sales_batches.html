@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Bulk Sales · Dofus Economy{% endblock %}
+{% macro kamas(value) -%}
+  {% if value is none %}—{% else %}{{ "{:,.2f}".format(value | float).removesuffix(".00") }}{% endif %}
+{%- endmacro %}
+{% block content %}
+  <h1>Bulk Sales</h1>
+  <p>
+    <strong>{{ active_count }}/{{ cap }} selling slots</strong>
+    {% if active_count >= cap %} · Selling cap reached{% elif active_count >= warning_level %} · Near selling cap{% endif %}
+    · <a href="/sales">Sales Activity</a>
+  </p>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+
+  {% if operation %}
+    <section aria-labelledby="bulk-result">
+      <h2 id="bulk-result">Bulk operation {{ "undone" if operation.undone_at else "confirmed" }}</h2>
+      <p role="status">{{ details.after | length }} {{ "listings marked sold" if operation.kind == "sell" else "listings created" }} · {{ operation.created_at | pacific_time | string }}</p>
+      {% if details.report %}
+        <ul>
+          {% for row in details.report %}
+            <li>{{ row.line.name }} ×{{ row.line.quantity }} @ {{ "{:,}".format(row.line.price) }} kamas · {{ row.status }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if preview %}
+    <section aria-labelledby="batch-preview-heading">
+      <h2 id="batch-preview-heading">{{ "Mark-sold preview" if preview.kind == "sell" else "Listing preview" }}</h2>
+      <p>Selling slots after confirmation: <strong>{{ preview.resulting_count }}/{{ cap }}</strong>.</p>
+      {% if preview.resulting_count > cap and preview.kind == "list" %}
+        <p role="alert">This batch exceeds the {{ cap }}-slot selling cap. Reduce the quantity or free slots before confirming.</p>
+      {% elif preview.resulting_count >= warning_level %}
+        <p role="status">This leaves {{ [cap - preview.resulting_count, 0] | max }} free selling slots.</p>
+      {% endif %}
+      {% if preview.kind == "sell" %}
+        <p>Matching uses the exact item and per-piece price. When several listings match, the oldest are selected first. Only fully matched lines will be applied.</p>
+      {% endif %}
+      <div class="recipe-table-wrap">
+        <table>
+          <thead><tr><th>Item</th><th>Quantity</th><th>Price each</th><th>Match</th>
+          {% if preview.kind == "list" %}<th>Cost each</th><th>Margin each</th><th>Total margin</th><th>Warnings</th>{% endif %}</tr></thead>
+          <tbody>
+            {% for row in preview.rows %}
+              <tr>
+                <th scope="row">{{ row.line.name }}</th>
+                <td>{{ row.line.quantity }}</td>
+                <td>{{ "{:,}".format(row.line.price) }} kamas</td>
+                <td>{{ row.status }}{% if row.status == "Quantity exceeds active" %} ({{ row.available }} eligible){% endif %}</td>
+                {% if preview.kind == "list" %}
+                  <td>{{ kamas(row.unit_cost) }}</td>
+                  <td>{{ kamas(row.margin) }}</td>
+                  <td>{{ kamas(row.total_margin) }}</td>
+                  <td>
+                    {% if row.missing %}<strong>Missing ingredient prices</strong><br>{{ row.missing | join(', ') }}{% endif %}
+                    {% for warning in row.warnings %}<div>{{ warning }}</div>{% endfor %}
+                    {% if row.unit_cost is none and row.item_uuid and not row.missing %}No verified recipe cost{% endif %}
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if preview.can_apply %}
+        <form method="post" action="/sales/operations/confirm">
+          <input type="hidden" name="world" value="{{ world.key }}">
+          <input type="hidden" name="batch_json" value="{{ batch_json }}">
+          <input type="hidden" name="preview_token" value="{{ preview.token }}">
+          <button type="submit">{{ "Confirm matched sales" if preview.kind == "sell" else "Confirm listings" }}</button>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section aria-labelledby="paste-sales-heading">
+    <h2 id="paste-sales-heading">Paste sales or listings</h2>
+    <form method="post" action="/sales/operations/preview">
+      <input type="hidden" name="world" value="{{ world.key }}">
+      <label for="sales-operation-kind">Operation</label>
+      <select id="sales-operation-kind" name="kind">
+        <option value="sell"{% if kind == "sell" %} selected{% endif %}>Mark sold</option>
+        <option value="list"{% if kind == "list" %} selected{% endif %}>Create listings</option>
+      </select>
+      <label for="sales-paste">One item per line in full kamas, such as Item Name ×3 @ 67,000</label>
+      <textarea id="sales-paste" class="bulk-price-text" name="pasted" rows="8" cols="55" maxlength="40000" required>{{ pasted }}</textarea>
+      <button type="submit">Preview batch</button>
+    </form>
+  </section>
+
+  {% if history %}
+  <section aria-labelledby="sales-batch-history">
+    <h2 id="sales-batch-history">Recent bulk operations</h2>
+    <ul>
+      {% for entry in history %}
+        <li><a href="/sales/operations?operation={{ entry.uuid }}">{{ "Mark sold" if entry.kind == "sell" else "Create listings" }} · {{ (entry.created_at | pacific_time).strftime("%Y-%m-%d %H:%M") }}</a>{% if entry.undone_at %} · Undone{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% if last_undoable %}
+      <form method="post" action="/sales/operations/{{ last_undoable.uuid }}/undo">
+        <input type="hidden" name="world" value="{{ world.key }}">
+        <button type="submit" class="secondary-button">Undo last bulk operation</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+{% endblock %}

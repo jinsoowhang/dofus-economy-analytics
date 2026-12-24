@@ -1,0 +1,396 @@
+"""Preview and reverse account-scoped Tal Kasha sales batches."""
+
+import hashlib
+import json
+import re
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from dofus_touch_economy.catalog_scope import active_catalog_item_clause
+from dofus_touch_economy.models import Item, PriceObservation, SaleListing, SalesBulkOperation
+from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.repositories.sales import SalesRepository
+from dofus_touch_economy.schemas import SaleListingCreate
+from dofus_touch_economy.services.sales import (
+    SELLING_CAP,
+    SaleListingConflict,
+    SalesService,
+    lock_sales_write,
+)
+
+_PASTE = re.compile(r"(.+?)\s*[×x]\s*([0-9]{1,4})\s*@\s*(.+)", re.I)
+_KAMAS = re.compile(r"(?:[0-9]{1,15}|[0-9]{1,3}(?:,[0-9]{3}){1,4})")
+
+
+class SaleLine(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=250)
+    quantity: int = Field(ge=1, le=1000)
+    price: int = Field(ge=1, le=999_999_999_999_999)
+    item_uuid: UUID | None = None
+
+
+class BatchRequest(BaseModel):
+    kind: Literal["sell", "list"]
+    lines: list[SaleLine] = Field(min_length=1, max_length=500)
+    duplicate_uuid: UUID | None = None
+    from_calculator: bool = False
+
+
+def parse_sales_batch(pasted: str, kind: Literal["sell", "list"]) -> BatchRequest:
+    lines = []
+    for number, raw in enumerate(pasted.splitlines(), 1):
+        raw = raw.strip()
+        if not raw:
+            continue
+        match = _PASTE.fullmatch(raw)
+        parts = match.groups() if match else raw.rsplit(" - ", 2)
+        if len(parts) != 3:
+            raise ValueError(f"Line {number} must use Item Name ×qty @ price.")
+        name, qty, price = (part.strip() for part in parts)
+        if not re.fullmatch(r"[0-9]{1,4}", qty) or not _KAMAS.fullmatch(price):
+            raise ValueError(f"Line {number} needs a whole quantity and a price in full kamas.")
+        lines.append(SaleLine(name=name, quantity=int(qty), price=int(price.replace(",", ""))))
+    return BatchRequest(kind=kind, lines=lines)
+
+
+@dataclass(frozen=True)
+class BatchRow:
+    line: SaleLine
+    status: str
+    matching: tuple[str, ...] = ()
+    item_uuid: UUID | None = None
+    unit_cost: Decimal | None = None
+    missing: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    margin: Decimal | None = None
+    total_margin: Decimal | None = None
+    available: int = 0
+
+
+@dataclass(frozen=True)
+class BatchPreview:
+    kind: str
+    rows: list[BatchRow]
+    active_count: int
+    resulting_count: int
+    can_apply: bool
+    token: str
+
+
+def _serialize_row(row: BatchRow) -> dict:
+    return {**asdict(row), "line": row.line.model_dump(mode="json")}
+
+
+def _snapshot(listing: SaleListing) -> dict:
+    def date(value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return aware.isoformat()
+
+    return {
+        "uuid": str(listing.uuid),
+        "item_id": listing.item_id,
+        "quantity": listing.lot_quantity,
+        "price": listing.asking_price,
+        "price_observation_id": listing.price_observation_id,
+        "started": date(listing.selling_started_at),
+        "sold": date(listing.date_sold),
+        "snoozed": date(listing.price_review_snoozed_until),
+        "cost": str(listing.recipe_cost_at_sale)
+        if listing.recipe_cost_at_sale is not None
+        else None,
+        "sale_source": listing.sale_source,
+        "sale_capture_uuid": str(listing.sale_capture_uuid) if listing.sale_capture_uuid else None,
+    }
+
+
+class BulkSales:
+    def __init__(self, session: Session, market: str) -> None:
+        self.session = session
+        self.sales = SalesService(session, market)
+        self.repository = SalesRepository(session)
+
+    def history(self) -> list[SalesBulkOperation]:
+        return list(
+            self.session.scalars(
+                select(SalesBulkOperation).order_by(SalesBulkOperation.id.desc()).limit(30)
+            )
+        )
+
+    def last_undoable(self) -> SalesBulkOperation | None:
+        return self.session.scalar(
+            select(SalesBulkOperation)
+            .where(SalesBulkOperation.undone_at.is_(None))
+            .order_by(SalesBulkOperation.id.desc())
+            .limit(1)
+        )
+
+    def preview(self, request: BatchRequest) -> BatchPreview:
+        active_count = self.repository.active_count()
+        if request.kind == "sell":
+            rows = self._sell_rows(request.lines)
+            resulting = active_count - sum(len(row.matching) for row in rows)
+            can_apply = any(row.matching for row in rows)
+        else:
+            rows = self._list_rows(request)
+            resulting = active_count + sum(row.line.quantity for row in rows if row.item_uuid)
+            can_apply = resulting <= SELLING_CAP and all(row.item_uuid for row in rows)
+        last = self.session.scalar(
+            select(SalesBulkOperation).order_by(SalesBulkOperation.id.desc()).limit(1)
+        )
+        evidence = [
+            request.model_dump(mode="json"),
+            [_serialize_row(row) for row in rows],
+            active_count,
+            (last.id, last.undone_at) if last else None,
+        ]
+        token = hashlib.sha256(
+            json.dumps(evidence, default=str, sort_keys=True).encode()
+        ).hexdigest()
+        return BatchPreview(request.kind, rows, active_count, resulting, can_apply, token)
+
+    def _sell_rows(self, lines: list[SaleLine]) -> list[BatchRow]:
+        matching = defaultdict(list)
+        for listing in self.repository.active():
+            if listing.lot_quantity == 1 and listing.asking_price is not None:
+                key = normalize_item_name(listing.item.display_name), listing.asking_price
+                matching[key].append(listing)
+        consumed: Counter[tuple[str, int]] = Counter()
+        results = []
+        for line in lines:
+            key = normalize_item_name(line.name), line.price
+            listings = matching[key]
+            if not listings:
+                results.append(BatchRow(line, "Not found"))
+            elif len({row.item_id for row in listings}) > 1:
+                results.append(BatchRow(line, "Ambiguous name and price"))
+            else:
+                remaining = list(reversed(listings))[consumed[key] :]
+                if len(remaining) < line.quantity:
+                    results.append(
+                        BatchRow(line, "Quantity exceeds active", available=len(remaining))
+                    )
+                    continue
+                ids = tuple(str(listing.uuid) for listing in remaining[: line.quantity])
+                results.append(BatchRow(line, "Matched", matching=ids, available=len(remaining)))
+                consumed[key] += line.quantity
+        return results
+
+    def _list_rows(self, request: BatchRequest) -> list[BatchRow]:
+        names = {normalize_item_name(line.name) for line in request.lines}
+        ids = {line.item_uuid for line in request.lines if line.item_uuid is not None}
+        items = list(
+            self.session.scalars(
+                select(Item).where(
+                    active_catalog_item_clause(Item),
+                    (Item.uuid.in_(ids) | Item.normalized_name.in_(names)),
+                )
+            )
+        )
+        by_name = defaultdict(list)
+        for item in items:
+            by_name[item.normalized_name].append(item)
+        by_uuid = {item.uuid: item for item in items}
+        item_ids = {item.id for item in items}
+        costs, missing = self.sales.review_listing_costs(item_ids)
+        last_prices = self.repository.last_sold_prices(item_ids)
+        active_prices = defaultdict(set)
+        for listing in self.repository.active_for_item_ids(item_ids):
+            if listing.asking_price is not None:
+                active_prices[listing.item_id].add(listing.asking_price)
+
+        if request.duplicate_uuid is not None:
+            original = self.repository.get_by_uuid(request.duplicate_uuid)
+            line = request.lines[0]
+            if (
+                original is None
+                or len(request.lines) != 1
+                or line.quantity != 1
+                or original.asking_price != line.price
+                or original.item.uuid != line.item_uuid
+            ):
+                return [BatchRow(row, "Original listing changed") for row in request.lines]
+
+        resolved = []
+        batch_prices = defaultdict(set)
+        for line in request.lines:
+            if line.item_uuid is not None:
+                candidates = [by_uuid[line.item_uuid]] if line.item_uuid in by_uuid else []
+            else:
+                candidates = by_name[normalize_item_name(line.name)]
+            item = candidates[0] if len(candidates) == 1 else None
+            if item:
+                batch_prices[item.id].add(line.price)
+            resolved.append((line, item, len(candidates)))
+
+        rows = []
+        for line, item, count in resolved:
+            if item is None:
+                rows.append(BatchRow(line, "Ambiguous item name" if count else "Not found"))
+                continue
+            warnings = []
+            cost = costs.get(item.id)
+            margin = None if cost is None else Decimal(line.price) - cost
+            if margin is not None and margin < 0:
+                warnings.append("Below craft cost")
+            if active_prices[item.id] - {line.price}:
+                warnings.append("Already listed at a different price")
+            if batch_prices[item.id] - {line.price}:
+                warnings.append("Multiple new prices for this item")
+            last_price = last_prices.get(item.id)
+            if last_price and abs(line.price - last_price) * 2 > last_price:
+                warnings.append(f"Over 50% away from the last sale at {last_price:,} kamas")
+            rows.append(
+                BatchRow(
+                    line,
+                    "Ready",
+                    item_uuid=item.uuid,
+                    unit_cost=cost,
+                    missing=missing.get(item.id, ()),
+                    warnings=tuple(warnings),
+                    margin=margin,
+                    total_margin=None if margin is None else margin * line.quantity,
+                )
+            )
+        return rows
+
+    def confirm(self, request: BatchRequest, token: str) -> SalesBulkOperation:
+        lock_sales_write(self.session)
+        try:
+            preview = self.preview(request)
+            if not preview.can_apply or token != preview.token:
+                raise SaleListingConflict(
+                    "This preview can no longer be applied. Preview the batch again."
+                )
+            if request.kind == "sell":
+                ids = [UUID(value) for row in preview.rows for value in row.matching]
+                return self._mark_selected(ids, report=preview.rows)
+            commands = [
+                SaleListingCreate(item_uuid=row.item_uuid, asking_price=row.line.price)
+                for row in preview.rows
+                for _ in range(row.line.quantity)
+            ]
+            listings = self.sales.create_listings_at(
+                commands,
+                selling_started_at=datetime.now(UTC),
+                source="manual",
+                capture_uuid=None,
+                record_observations=request.duplicate_uuid is None,
+            )
+            return self._log("list", [], listings, preview.rows)
+        except Exception:
+            self.session.rollback()
+            raise
+
+    def mark_selected(self, listing_uuids: list[UUID]) -> SalesBulkOperation:
+        lock_sales_write(self.session)
+        try:
+            return self._mark_selected(listing_uuids)
+        except Exception:
+            self.session.rollback()
+            raise
+
+    def _mark_selected(
+        self, listing_uuids: list[UUID], *, report: list[BatchRow] | None = None
+    ) -> SalesBulkOperation:
+        previous = [_snapshot(listing) for listing in self.repository.get_by_uuids(listing_uuids)]
+        sale_observations: list[PriceObservation] = []
+        listings = self.sales.mark_listings_sold_at(
+            listing_uuids,
+            sold_at=datetime.now(UTC),
+            source="bulk_sales",
+            capture_uuid=None,
+            sale_observations=sale_observations,
+        )
+        return self._log("sell", previous, listings, report, sale_observations)
+
+    def _log(
+        self,
+        kind: str,
+        previous: list[dict],
+        listings: list[SaleListing],
+        report: list[BatchRow] | None,
+        sale_observations: list[PriceObservation] | None = None,
+    ) -> SalesBulkOperation:
+        self.session.flush()
+        self.session.expire_all()
+        operation = SalesBulkOperation(
+            kind=kind,
+            details_json=json.dumps(
+                {
+                    "before": previous,
+                    "after": [_snapshot(listing) for listing in listings],
+                    "report": [_serialize_row(row) for row in report or ()],
+                    "sale_observation_ids": [row.id for row in sale_observations or ()],
+                },
+                default=str,
+            ),
+        )
+        self.session.add(operation)
+        self.session.commit()
+        return operation
+
+    def undo(self, operation_uuid: UUID) -> None:
+        lock_sales_write(self.session)
+        try:
+            operation = self.last_undoable()
+            if operation is None or operation.uuid != operation_uuid:
+                raise SaleListingConflict("Only the latest bulk operation can be undone.")
+            details = json.loads(operation.details_json)
+            expected = {row["uuid"]: row for row in details["after"]}
+            previous = {row["uuid"]: row for row in details["before"]}
+            rows = self.repository.get_by_uuids([UUID(value) for value in expected])
+            if len(rows) != len(expected) or any(
+                _snapshot(row) != expected[str(row.uuid)] for row in rows
+            ):
+                raise SaleListingConflict(
+                    "A listing changed after the operation. Nothing was undone."
+                )
+            undone_at = datetime.now(UTC)
+            observations = []
+            if operation.kind == "sell":
+                self.sales.require_listing_capacity(len(rows))
+                observations = list(
+                    self.session.scalars(
+                        select(PriceObservation).where(
+                            PriceObservation.id.in_(details["sale_observation_ids"])
+                        )
+                    )
+                )
+                for row in rows:
+                    original = previous[str(row.uuid)]
+                    row.date_sold = None
+                    row.recipe_cost_at_sale = (
+                        Decimal(original["cost"]) if original["cost"] is not None else None
+                    )
+                    row.sale_source = original["sale_source"]
+                    row.sale_capture_uuid = (
+                        UUID(original["sale_capture_uuid"])
+                        if original["sale_capture_uuid"]
+                        else None
+                    )
+            else:
+                for row in rows:
+                    if row.price_observation is not None:
+                        observations.append(row.price_observation)
+                    self.session.delete(row)
+            for observation in observations:
+                if observation.invalidated_at is None:
+                    observation.invalidated_at = undone_at
+                    observation.invalidation_reason = f"Undid bulk operation {operation.uuid}"
+            operation.undone_at = undone_at
+            self.session.commit()
+        except Exception:
+            self.session.rollback()
+            raise

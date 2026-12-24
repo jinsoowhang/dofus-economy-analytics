@@ -230,3 +230,24 @@ For VPS deployment, place the derived JSON beside the Tal Kasha SQLite database
 and make it readable by app UID 10001. Keep the original artifacts and the
 derived catalog outside Git. The planner refuses to use metadata from a different
 active release.
+
+## Tal Kasha bulk sales and listing safety
+
+Open **Sales → Paste sales or listings**. Enter one line per sale or proposed
+listing in full kamas, such as `Item Name ×3 @ 67,000`. The alternative
+`Item Name - 3 - 67000` format also works. Mark-sold previews match the exact
+item name and per-piece asking price, taking the oldest matching active rows
+first. Short and unmatched lines remain in the receipt and are skipped in
+their entirety. Confirming rechecks the preview under a SQLite write lock.
+
+Tal Kasha listing forms and the recipe calculator open a review before
+creating listings. Review shows craft cost, per-piece and total margins,
+missing ingredient prices, and price differences from current listings or
+the most recent sale. The slot counter warns at 170 and creation is blocked
+over 182. The capacity check also covers reopening or duplicating listings.
+
+Bulk receipts are private to each account. Undo applies to the latest
+confirmed batch if its listings still match the recorded state. It restores
+marked-sold listings or removes unchanged listings made by that batch.
+Observations made by the undone operation are audit-invalidated. An undo
+that would exceed the selling cap leaves the batch intact.

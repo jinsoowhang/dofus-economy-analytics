@@ -895,3 +895,10 @@
   and keeps unpriced ingredients out of known shopping totals. Saved plans are
   private snapshots with independent status. Rebuild the ignored planner
   metadata when the active PC release changes.
+
+- December 23 Tal Kasha Sales previews pasted sales and listings before writing.
+  Sales match exact item names and per-piece prices. Listing review uses
+  verified recipe costs and shows missing ingredients, conflicting active
+  prices, and large changes from the last sale. Capacity is 182 with a warning
+  at 170. Bulk receipts are account-private, and the latest operation can be
+  undone while its affected rows still match. All prices use full kamas.

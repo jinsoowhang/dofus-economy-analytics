@@ -74,6 +74,7 @@ def test_migrations_preserve_populated_database_and_downgrade(tmp_path: Path) ->
         "sale_capture_files",
         "sale_capture_listing_actions",
         "sale_listings",
+        "sales_bulk_operations",
         "source_item_names",
         "source_records",
     }

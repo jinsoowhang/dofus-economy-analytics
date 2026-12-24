@@ -2,6 +2,13 @@
 {% block title %}Sales Activity · Dofus Economy{% endblock %}
 {% block content %}
   <h1>Sales Activity</h1>
+  {% if world.key == 'dofus-tal-kasha' %}
+    <p{% if selling_slots is defined and selling_slots >= selling_cap_warning %} role="status"{% endif %}>
+      {% if selling_slots is defined %}<strong>{{ selling_slots }}/{{ selling_cap }} selling slots</strong>
+      {% if selling_slots >= selling_cap %} · Selling cap reached{% elif selling_slots >= selling_cap_warning %} · Near selling cap{% endif %} · {% endif %}
+      <a href="/sales/operations">Paste sales or listings</a>
+    </p>
+  {% endif %}
   {% set searching = has_sales_filters or filter_state.validation_errors %}
   {% set first_listing = not has_sales_activity and not filter_state.validation_errors %}
   {% if notification %}

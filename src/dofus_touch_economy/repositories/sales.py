@@ -42,6 +42,29 @@ class SalesRepository:
         )
         return list(self._session.scalars(statement))
 
+    def active_count(self) -> int:
+        return (
+            self._session.scalar(
+                select(func.count(SaleListing.id)).where(SaleListing.date_sold.is_(None))
+            )
+            or 0
+        )
+
+    def last_sold_prices(self, item_ids: set[int]) -> dict[int, int]:
+        rows = self._session.execute(
+            select(SaleListing.item_id, SaleListing.asking_price)
+            .where(
+                SaleListing.item_id.in_(item_ids),
+                SaleListing.date_sold.is_not(None),
+                SaleListing.asking_price.is_not(None),
+            )
+            .order_by(SaleListing.date_sold.desc(), SaleListing.id.desc())
+        )
+        prices = {}
+        for item_id, price in rows:
+            prices.setdefault(item_id, price)
+        return prices
+
     def active_total_price(self) -> int:
         statement = select(func.sum(SaleListing.asking_price)).where(
             SaleListing.date_sold.is_(None)

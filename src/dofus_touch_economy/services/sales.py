@@ -14,6 +14,7 @@ from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListi
 from dofus_touch_economy.normalization import normalize_item_name
 from dofus_touch_economy.price_sources import (
     OBSERVED_PRICE_SOURCES,
+    TAL_KASHA,
     estimated_price_clause,
     price_source_rank,
 )
@@ -54,6 +55,16 @@ PriceReviewSortField = Literal[
 ]
 
 
+SELLING_CAP = 182
+SELLING_CAP_WARNING = 170
+
+
+def lock_sales_write(session: Session) -> None:
+    connection = session.connection()
+    if not connection.connection.driver_connection.in_transaction:
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 class SaleItemNotFound(LookupError):
     pass
 
@@ -63,6 +74,10 @@ class SaleListingNotFound(LookupError):
 
 
 class SaleListingConflict(RuntimeError):
+    pass
+
+
+class SaleCapExceeded(SaleListingConflict):
     pass
 
 
@@ -244,6 +259,18 @@ class SalesService:
         listings = self._responses(self._sales.active())
         listings = _filter_listings(listings, filters, use_sold_date=False)
         return _sort_listings(listings, sort_field, sort_direction)
+
+    def active_count(self) -> int:
+        return self._sales.active_count()
+
+    def require_listing_capacity(self, quantity: int) -> None:
+        if self._market_context != TAL_KASHA:
+            return
+        lock_sales_write(self._session)
+        if self.active_count() + quantity > SELLING_CAP:
+            raise SaleCapExceeded(
+                f"The requested listings would exceed {SELLING_CAP} selling slots."
+            )
 
     def active_total_price(self) -> int:
         return self._sales.active_total_price()
@@ -718,9 +745,11 @@ class SalesService:
         selling_started_at: datetime,
         source: str,
         capture_uuid: UUID | None,
+        record_observations: bool = True,
     ) -> list[SaleListing]:
         if not commands:
             return []
+        self.require_listing_capacity(len(commands))
         if not source.strip():
             raise ValueError("sale listing source must not be empty")
         item_uuids = list(dict.fromkeys(command.item_uuid for command in commands))
@@ -741,11 +770,12 @@ class SalesService:
         listings: list[SaleListing] = []
         for command in commands:
             item_id = item_ids[command.item_uuid]
-            observation = self._new_price_observation(
-                item_id,
-                command.asking_price,
-                resolved_started_at,
-                source=source,
+            observation = (
+                self._new_price_observation(
+                    item_id, command.asking_price, resolved_started_at, source=source
+                )
+                if record_observations
+                else None
             )
             listing = SaleListing(
                 item_id=item_id,
@@ -762,6 +792,7 @@ class SalesService:
         return listings
 
     def duplicate(self, listing_uuid: UUID) -> SaleListingResponse:
+        self.require_listing_capacity(1)
         original = self._sales.get_by_uuid(listing_uuid)
         if original is None:
             raise SaleListingNotFound(str(listing_uuid))
@@ -883,6 +914,7 @@ class SalesService:
         source: str,
         capture_uuid: UUID | None,
         asking_prices: dict[UUID, int] | None = None,
+        sale_observations: list[PriceObservation] | None = None,
     ) -> list[SaleListing]:
         if not source.strip():
             raise ValueError("sale source must not be empty")
@@ -904,12 +936,14 @@ class SalesService:
             asking_price = price_corrections.get(listing.uuid)
             if asking_price is None or asking_price == listing.asking_price:
                 if listing.asking_price is not None:
-                    self._new_price_observation(
+                    observation = self._new_price_observation(
                         listing.item_id,
                         listing.asking_price,
                         resolved_sold_at,
                         source="sale_completed",
                     )
+                    if sale_observations is not None:
+                        sale_observations.append(observation)
                 continue
             observation = self._new_price_observation(
                 listing.item_id,
@@ -950,6 +984,7 @@ class SalesService:
         return responses
 
     def reopen(self, listing_uuid: UUID) -> SaleListingResponse:
+        self.require_listing_capacity(1)
         if not self._sales.reopen(listing_uuid):
             self._session.rollback()
             existing = self._sales.get_by_uuid(listing_uuid)
@@ -1012,6 +1047,22 @@ class SalesService:
         self, listings: list[SaleListing], *, status_by_item: dict[int, str] | None = None
     ) -> dict[int, Decimal | None]:
         crafted_item_ids = {listing.item_id for listing in listings}
+        return self._item_recipe_costs(crafted_item_ids, status_by_item=status_by_item)
+
+    def review_listing_costs(
+        self, item_ids: set[int]
+    ) -> tuple[dict[int, Decimal | None], dict[int, tuple[str, ...]]]:
+        missing: dict[int, tuple[str, ...]] = {}
+        costs = self._item_recipe_costs(item_ids, missing_by_item=missing)
+        return costs, missing
+
+    def _item_recipe_costs(
+        self,
+        crafted_item_ids: set[int],
+        *,
+        status_by_item: dict[int, str] | None = None,
+        missing_by_item: dict[int, tuple[str, ...]] | None = None,
+    ) -> dict[int, Decimal | None]:
         if not crafted_item_ids:
             return {}
         recipes = self._session.scalars(
@@ -1047,8 +1098,11 @@ class SalesService:
                 continue
             ingredient_prices = []
             statuses = set()
+            missing = []
             for ingredient in recipe.ingredients:
                 price = current_prices.get(ingredient.item_id) if ingredient.item_id else None
+                if missing_by_item is not None and (price is None or price.is_estimated):
+                    missing.append(ingredient.raw_name)
                 ingredient_prices.append(
                     IngredientPrice(
                         quantity=ingredient.quantity,
@@ -1060,6 +1114,8 @@ class SalesService:
                 if status_by_item is not None:
                     statuses.add(price_freshness(price, datetime.now(UTC))[1])
             costs[item_id] = calculate_recipe_metrics(None, ingredient_prices).recipe_cost
+            if missing_by_item is not None and missing:
+                missing_by_item[item_id] = tuple(missing)
             if status_by_item is not None:
                 status_by_item[item_id] = (
                     " · ".join(
