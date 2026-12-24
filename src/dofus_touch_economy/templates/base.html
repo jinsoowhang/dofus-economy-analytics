@@ -111,6 +111,7 @@
               <a href="/insights" class="site-submenu-link{% if active_tab == 'insights' %} is-active{% endif %}"{% if active_tab == 'insights' %} aria-current="page"{% endif %}>Insights</a>
             </div>
           </details>
+          <a href="/settings/backups?world={{ world.key }}" class="site-tab{% if active_tab == 'backups' %} is-active{% endif %}"{% if active_tab == 'backups' %} aria-current="page"{% endif %}>Backups</a>
           {% if request.app.state.settings.public_origin %}
             <a href="/privacy" class="site-tab">Privacy</a>
           {% endif %}

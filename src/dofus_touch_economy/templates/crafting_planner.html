@@ -5,6 +5,7 @@
 {%- endmacro %}
 {% block content %}
   <h1>Crafting Planner</h1>
+  <p><a href="/settings/backups/csv/plans?world={{ world.key }}">Download plans CSV</a></p>
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
   {% if record %}
     <p><a href="/crafting-planner">New plan</a></p>

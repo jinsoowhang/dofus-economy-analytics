@@ -39,6 +39,7 @@ class PriceRepository:
         item_ids: set[int] | None = None,
         *,
         include_estimates: bool = False,
+        contributor_id: str | None = None,
     ) -> list[PriceObservation]:
         if item_ids == set():
             return []
@@ -62,6 +63,11 @@ class PriceRepository:
                 PriceObservation.invalidated_at.is_(None),
                 *([] if include_estimates else [~estimated_price_clause()]),
                 *([] if item_ids is None else [PriceObservation.item_id.in_(item_ids)]),
+                *(
+                    []
+                    if contributor_id is None
+                    else [PriceObservation.contributor_id == contributor_id]
+                ),
             )
             .subquery()
         )

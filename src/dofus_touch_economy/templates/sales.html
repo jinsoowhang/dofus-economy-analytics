@@ -139,6 +139,7 @@
         </span>
       </span>
     </summary>
+    <p><a href="/settings/backups/csv/listings?world={{ world.key }}">Download listings CSV</a></p>
     {% if active_sales %}
       {% with pagination = active_pagination %}{% include "partials/sales_pagination.html" %}{% endwith %}
       <p class="filter-help">Bulk selection applies to this page only.</p>
@@ -358,6 +359,7 @@
         <span>{{ sold_count }} sold</span>
       </span>
     </summary>
+    <p><a href="/settings/backups/csv/sales?world={{ world.key }}">Download sales CSV</a></p>
     {% if sold_sales %}
       {% with pagination = sold_pagination %}{% include "partials/sales_pagination.html" %}{% endwith %}
       <div class="sales-table-wrap">

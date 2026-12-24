@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -14,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from dofus_touch_economy.backup_schema import MAX_BACKUP_BYTES
 from dofus_touch_economy.bigquery_sync import BigQuerySyncManager
 from dofus_touch_economy.config import Settings
 from dofus_touch_economy.database import create_engine_for_url, create_session_factory
@@ -83,7 +85,8 @@ def create_app(
     session_factory: sessionmaker[Session] | None = None,
     bigquery_sync_manager: BigQuerySyncManager | None = None,
 ) -> FastAPI:
-    from dofus_touch_economy.routers import api, crafting_planner, sales_batches, web
+    from dofus_touch_economy.routers import api, backups, crafting_planner, sales_batches, web
+    from dofus_touch_economy.services.backup_storage import run_daily_backups
 
     resolved_settings = settings or Settings.from_env()
     validate_world_paths(resolved_settings)
@@ -100,9 +103,20 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield
-        for engine in owned_engines:
-            engine.dispose()
+        stop_backups = asyncio.Event()
+        backup_task = (
+            asyncio.create_task(run_daily_backups(resolved_settings, factories, stop_backups))
+            if resolved_settings.accounts_enabled
+            else None
+        )
+        try:
+            yield
+        finally:
+            if backup_task is not None:
+                stop_backups.set()
+                await backup_task
+            for engine in owned_engines:
+                engine.dispose()
 
     application = FastAPI(title="Dofus Economy", lifespan=lifespan)
     application.state.settings = resolved_settings
@@ -250,6 +264,12 @@ def create_app(
                 return JSONResponse(
                     status_code=403, content={"detail": "cross-origin request denied"}
                 )
+        if request.method == "POST" and request.url.path == "/settings/backups/preview":
+            size = request.headers.get("content-length")
+            if not size or not size.isascii() or not size.isdecimal():
+                return JSONResponse(status_code=411, content={"detail": "Upload length required"})
+            if len(size) > 10 or int(size) > MAX_BACKUP_BYTES + 64 * 1024:
+                return JSONResponse(status_code=413, content={"detail": "Backup exceeds 16 MiB"})
         response = await call_next(request)
         world = request.state.world
         if "location" in response.headers and (
@@ -287,6 +307,7 @@ def create_app(
         name="item-icons",
     )
     application.include_router(web.router)
+    application.include_router(backups.router)
     application.include_router(crafting_planner.router)
     application.include_router(sales_batches.router)
     application.include_router(api.router, prefix="/api/v1")

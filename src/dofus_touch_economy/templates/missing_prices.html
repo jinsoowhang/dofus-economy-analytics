@@ -2,6 +2,7 @@
 {% block title %}Missing Prices · Dofus Economy{% endblock %}
 {% block content %}
   <h1>Missing Prices</h1>
+  <p><a href="/settings/backups/csv/prices?world={{ world.key }}">Download prices CSV</a></p>
   {% if saved %}<p role="status">Saved {{ saved }} manual {{ "price" if saved == 1 else "prices" }}.</p>{% endif %}
   <form method="get" action="/missing-prices" class="recipe-filter-form">
     <input type="hidden" name="world" value="{{ world.key }}">

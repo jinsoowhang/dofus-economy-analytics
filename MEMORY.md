@@ -902,3 +902,14 @@
   prices, and large changes from the last sale. Capacity is 182 with a warning
   at 170. Bulk receipts are account-private, and the latest operation can be
   undone while its affected rows still match. All prices use full kamas.
+
+- December 24 Backups exports the signed-in account's records from the selected
+  workspace. The price CSV contains current trusted ingredient contributions,
+  and the versioned JSON also preserves older and invalidated contributions,
+  listing and completed-sale records, and saved plans. Restore matches stable
+  row IDs, reports protected records, and rechecks the preview in its write
+  transaction. Older values stay historical unless the Prices opt-in appends
+  a new manual observation. Daily account ZIPs are kept for 30 UTC dates. Use
+  the documented pre-deploy command for integrity-checked operator backups of
+  both SQLite databases before mutation. Hosted Alembic also snapshots the
+  target database before a direct migration.

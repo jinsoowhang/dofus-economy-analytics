@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Backups{% endblock %}
+{% block content %}
+  <h1>{{ world.server }} backups</h1>
+  <p>Downloads include your price contributions, listings, sales, and saved plans for {{ world.server }}.</p>
+  <p><a class="secondary-button" href="/settings/backups/export?world={{ world.key }}">Download export ZIP</a></p>
+
+  <h2>Daily snapshots</h2>
+  <p>Snapshots are kept for 30 days. Download a ZIP to restore it below.</p>
+  {% if days %}
+    <ul>
+      {% for day in days %}
+        <li><a href="/settings/backups/daily/{{ day }}?world={{ world.key }}">{{ day }} (UTC)</a></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No daily snapshots are available yet.</p>
+  {% endif %}
+
+  <h2>Restore from an export</h2>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if restored is defined and restored is not none %}
+    <p role="status">{{ restored }} {{ 'row' if restored == 1 else 'rows' }} restored.</p>
+  {% endif %}
+  <form action="/settings/backups/preview?world={{ world.key }}" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="world" value="{{ world.key }}">
+    <input type="hidden" name="account_id" value="{{ request.state.account.id }}">
+    <p>
+      <label for="backup-file">Export ZIP or backup.json (up to 16 MiB)</label>
+      <input id="backup-file" type="file" name="backup_file" accept=".zip,.json" required>
+    </p>
+    <p><label><input type="checkbox" name="replace_prices" value="true"> Prices: apply older values as new manual prices where a newer manual price exists</label></p>
+    <p><button type="submit">Preview restore</button></p>
+  </form>
+
+  {% if preview is defined %}
+    <section aria-labelledby="restore-preview">
+      <h2 id="restore-preview">Restore preview</h2>
+      <div class="sales-table-wrap">
+        <table class="sales-table">
+          <thead><tr><th scope="col">Table</th><th scope="col">New</th><th scope="col">Changed</th><th scope="col">Unchanged</th><th scope="col">Protected</th></tr></thead>
+          <tbody>
+            {% for table, counts in preview.counts.items() %}
+              <tr>
+                <th scope="row">{{ table | capitalize }}</th>
+                <td>{{ counts.new }}</td><td>{{ counts.changed }}</td>
+                <td>{{ counts.unchanged }}</td><td>{{ counts.protected }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if preview.changes %}
+        <details open>
+          <summary>Review affected rows</summary>
+          <ul>
+            {% for table, label, detail in preview.changes %}
+              <li>{{ table | capitalize }} · {{ label }} · {{ detail }}</li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% endif %}
+      {% if key %}
+        <form action="/settings/backups/restore?world={{ world.key }}" method="post">
+          <input type="hidden" name="world" value="{{ world.key }}">
+          <input type="hidden" name="account_id" value="{{ request.state.account.id }}">
+          <input type="hidden" name="key" value="{{ key }}">
+          <button type="submit">Confirm restore</button>
+        </form>
+      {% else %}
+        <p role="status">No changes to apply.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

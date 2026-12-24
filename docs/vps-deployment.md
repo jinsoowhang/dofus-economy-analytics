@@ -198,6 +198,7 @@ Kasha with that release after the migrations and before the audit.
 set -e
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml config --quiet
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml build app
+docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml run --rm app python -m dofus_touch_economy.services.backup_storage
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml run --rm app alembic upgrade head
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml run --rm -e DOFUS_APP_DATABASE_PATH=data/app/dofus_tal_kasha.sqlite3 app alembic upgrade head
 bash deploy/check-pc-recipes.sh "${PC_RELEASE_DIRECTORY:?}" "${PC_RECIPE_REPORT:?}"
@@ -265,11 +266,24 @@ Git separately if that feature is required on the VPS.
 
 ## Updates, backups, and rollback
 
-For an update, stop the app and authentication services, make an integrity-checked
-SQLite backup outside the checkout, fast-forward the checkout to the reviewed
-commit, build, migrate once, and restart with the commands above. Preserve the
-private state directory and configuration. Run one application worker because the
-BigQuery sync lock is process-local. Container restarts must not rerun imports.
+For an update, stop the app and authentication services, fast-forward the checkout
+to the reviewed commit and run the commands above. The command after the build
+takes integrity-checked online SQLite backups of both initialized worlds before
+migrations and the write-enabled recipe gate. The hosted Alembic entry point also
+backs up an existing database before running migrations directly. These full
+operator backups live under the private state mount in `backups/before-deploy/`
+and are managed by the operator. Preserve the private state directory and
+configuration. Run one application worker. Container restarts must not rerun imports.
+
+Approved accounts can download their workspace data from **Backups**. The
+application creates an account-scoped snapshot for each initialized workspace
+during the first backup check of each UTC day and keeps up to 30 days. The same
+screen previews an uploaded ZIP or its `backup.json` before applying changes.
+The price CSV lists current trusted ingredient contributions by the account.
+The JSON also preserves older and invalidated observations for recovery. The
+restore requires the referenced catalog items to be present, matched by item ID
+or exact catalog identity. Restore uploads over 16 MiB require operator recovery.
+The ZIP excludes the account registry, credentials, and operator audit data.
 
 Keep encrypted off-VPS backups of SQLite, icons, and private configuration and test
 restoration. For rollback involving a migration, stop services and restore the
