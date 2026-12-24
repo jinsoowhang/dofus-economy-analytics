@@ -313,3 +313,85 @@ def test_pc_estimates_stay_out_of_craft_and_listing_profit(session_factory, pc_r
             profession="Jeweller", minimum_level=150, maximum_level=150
         )[0]
         assert catalog.detail(ring.uuid).metrics.recipe_cost == 120
+
+
+def test_pinned_recipe_audit_blocks_changed_rows_and_preserves_prices(tmp_path, pc_release):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+
+    from dofus_touch_economy.dofus_sync import load_dofus_release
+    from dofus_touch_economy.pinned_recipe_audit import audit_pinned_recipes
+
+    engine = create_engine_for_url(f"sqlite:///{tmp_path / 'verification.sqlite3'}")
+    config = Config("alembic.ini")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")
+    factory = create_session_factory(engine)
+    sync_dofus_release(factory, pc_release)
+    release = load_dofus_release(pc_release)
+    with factory() as session:
+        recipe = session.scalar(select(Recipe))
+        ring_uuid = recipe.crafted_item.uuid
+        ore_uuid = recipe.ingredients[0].item.uuid
+        PriceService(session, "Tal Kasha").record(
+            ore_uuid,
+            PriceObservationCreate(lot_quantity=1, total_price=42, observed_at=datetime.now(UTC)),
+        )
+        assert audit_pinned_recipes(session, release)["differences"] == []
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE recipe_ingredients SET quantity = 19, raw_name = 'Fake'"))
+        connection.execute(
+            text(
+                "UPDATE items SET display_name = 'Wrong label' WHERE identity_category = 'dofus:1'"
+            )
+        )
+    with factory() as session:
+        audit = audit_pinned_recipes(session, release, verify=True)
+        assert not audit["verified"]
+        difference = audit["differences"][0]
+        assert difference["field"] == "ingredients"
+        assert difference["hosted"][0]["display_name"] == "Wrong label"
+        assert difference["hosted"][0]["source_name"] == "Fake"
+        assert difference["dataset"][0]["quantity"] == 3
+        assert session.scalar(select(Recipe.verified_at)) is None
+        detail = CatalogService(session, "Tal Kasha").detail(ring_uuid)
+        assert detail.recipe.is_verified is False
+        assert not detail.recipe.ingredients and detail.metrics is None
+        assert not RecipeCatalogService(session, "Tal Kasha").browse().rows
+        assert CatalogService(session, "Tal Kasha").detail(ore_uuid).current_price.unit_price == 42
+    engine.dispose()
+
+
+def test_pinned_3849_regression_fingerprints():
+    import hashlib
+    from dataclasses import asdict
+    from pathlib import Path
+
+    from dofus_touch_economy.dofus_sync import load_dofus_release
+    from dofus_touch_economy.pinned_recipe_audit import release_recipes
+
+    directory = Path("data/raw/dofus_pc/3.8.4.9")
+    if not directory.is_dir():
+        pytest.skip("The pinned release assets are kept outside Git")
+    expected = {
+        # Chafeerce Belt
+        "2809": "d7139ff27f5426efc0561b0dae54c18f15f778137051b26a89909d2a121518da",
+        # Gobball Breeder Boots
+        "6470": "30e2ec3cca85a42509d4bfadc2c397d0d6b69576add23aada437112df9ba724b",
+        # Ab'ho Ring
+        "7123": "5f6f1ea4f2a9e56d08220e981c3956cafbf04714cdca416585ec6da22ce0baf2",
+        # Feudala Geta
+        "7244": "ecf4627863d926e18e6567b17ea21191c4c3795a33dbe651dd069be6ce87e44f",
+        # Koalak Belt
+        "8008": "b5322dc4a48d7dc88ef9b696527619bc7c31392a068f8dcad0ba76fb049473d0",
+        # Coral Ring
+        "8860": "0fb829e416f74c4a4a9375a1380a8466589a3e64c06ca2b02d938ead94164eb5",
+        # Pippin Bloopts
+        "9159": "6391df56d4903b9572e0223a4fd1b58dd068cb7eb6df92cd6aa85a3ed8c1e7e6",
+    }
+    recipes = release_recipes(load_dofus_release(directory))
+    for item_id, fingerprint in expected.items():
+        payload = json.dumps(asdict(recipes[f"dofus:{item_id}"]), sort_keys=True)
+        assert hashlib.sha256(payload.encode()).hexdigest() == fingerprint

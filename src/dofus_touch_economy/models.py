@@ -159,6 +159,7 @@ class Recipe(Base):
         ForeignKey("items.id", ondelete="RESTRICT"), nullable=False
     )
     profession: Mapped[str] = mapped_column(String, nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_record_id: Mapped[int] = mapped_column(
         ForeignKey("source_records.id", ondelete="CASCADE"), unique=True, nullable=False
     )

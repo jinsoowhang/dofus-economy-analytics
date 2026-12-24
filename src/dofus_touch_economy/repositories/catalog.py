@@ -135,10 +135,10 @@ class CatalogRepository:
             select(Item)
             .where(Item.uuid == item_uuid, active_catalog_item_clause(Item))
             .options(
-                selectinload(Item.recipes.and_(recipe_dataset_clause()))
+                selectinload(Item.recipes.and_(recipe_dataset_clause(verified_only=False)))
                 .joinedload(Recipe.source_record)
                 .joinedload(SourceRecord.import_batch),
-                selectinload(Item.recipes.and_(recipe_dataset_clause()))
+                selectinload(Item.recipes.and_(recipe_dataset_clause(verified_only=False)))
                 .selectinload(Recipe.ingredients)
                 .joinedload(RecipeIngredient.item),
             )

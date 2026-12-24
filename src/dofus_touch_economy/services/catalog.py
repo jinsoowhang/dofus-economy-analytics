@@ -208,16 +208,20 @@ class CatalogService:
         valid_recipes = [
             recipe
             for recipe in item.recipes
-            if all(
+            if recipe.source_record.import_batch.dataset == DOFUS_3_RECIPE_DATASET
+            or all(
                 ingredient.item is None or is_active_catalog_item(ingredient.item)
                 for ingredient in recipe.ingredients
             )
         ]
         if valid_recipes:
             recipe = max(valid_recipes, key=lambda candidate: candidate.id)
+            batch = recipe.source_record.import_batch
+            is_pc = batch.dataset == DOFUS_3_RECIPE_DATASET
+            is_verified = recipe.verified_at is not None if is_pc else None
             ingredient_responses: list[RecipeIngredientResponse] = []
             ingredient_prices: list[IngredientPrice] = []
-            for ingredient in recipe.ingredients:
+            for ingredient in recipe.ingredients if is_verified is not False else ():
                 ingredient_current = (
                     None
                     if ingredient.item_id is None
@@ -268,8 +272,6 @@ class CatalogService:
                 else current_price.unit_price,
                 ingredients=ingredient_prices,
             )
-            batch = recipe.source_record.import_batch
-            is_pc = batch.dataset == DOFUS_3_RECIPE_DATASET
             recipe_response = RecipeResponse(
                 uuid=recipe.uuid,
                 profession=recipe.profession,
@@ -278,17 +280,17 @@ class CatalogService:
                 source_version=batch.filename.removeprefix("dofus3-").removesuffix(".json")
                 if is_pc
                 else None,
-                last_verified_date=batch.completed_at.date()
-                if is_pc and batch.completed_at
-                else None,
+                last_verified_date=recipe.verified_at.date() if recipe.verified_at else None,
+                is_verified=is_verified,
                 ingredients=ingredient_responses,
             )
-            metrics_response = RecipeMetricsResponse(
-                recipe_cost=recipe_metrics.recipe_cost,
-                profit=recipe_metrics.profit,
-                roi=recipe_metrics.roi,
-                is_complete=recipe_metrics.is_complete,
-            )
+            if is_verified is not False:
+                metrics_response = RecipeMetricsResponse(
+                    recipe_cost=recipe_metrics.recipe_cost,
+                    profit=recipe_metrics.profit,
+                    roi=recipe_metrics.roi,
+                    is_complete=recipe_metrics.is_complete,
+                )
 
         return ItemDetailResponse(
             uuid=item.uuid,

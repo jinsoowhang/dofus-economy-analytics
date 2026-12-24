@@ -100,3 +100,28 @@
   recurs. No app or database changes. Scoped verification was the hosted audit
   and `git diff --check`. Evidence is in
   `data/reports/muse-recipe-recheck-2026-12-23/report.json`.
+
+## Pinned recipe verification
+
+- Muse requested a full hosted recipe comparison with the pinned Dofus 3
+  release, a visible verification badge, and a release change report. Added
+  a deploy gate that compares output names, professions, required levels,
+  ingredient IDs, stored and displayed names, positions, and quantities.
+- Migration 0014 records per-recipe verification and clears it when a recipe,
+  source row, ingredient row, or referenced name changes. Unverified Tal
+  Kasha recipes are excluded from current planning and costs, and stored
+  sale snapshots remain intact. Item identities stay stable through renames.
+- The full 3.8.4.9 comparison matched 4,526 hosted recipes with no differences.
+  Feudala Geta uses 10 Morello Cherry Koalak Hair. The release-to-release
+  report for 3.7.11.11 to 3.8.4.9 found 29 affected item IDs. Regression
+  fingerprints cover seven requested recipes without tracking upstream rows.
+  A synthetic corruption test verifies that mismatched recipes fail the audit
+  and are hidden from planning and costing.
+- The first gate invocation rejected an incorrect release mount before the app
+  was switched. Retried with the pinned assets and verified all seven badges
+  and the Tal Kasha recipe API. Private audit evidence is under
+  `data/reports/pinned-recipe-guarantee-2026-12-23/`.
+- Full `./scripts/check.sh` passed with 527 Python tests and 126 dbt build
+  and test nodes. Read-only comparisons with the production backups found
+  zero changed or missing prior price observations and sales listing rows in
+  either world.

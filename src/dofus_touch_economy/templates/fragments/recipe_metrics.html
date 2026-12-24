@@ -1,6 +1,8 @@
 <details id="recipe-metrics" class="collapsible-section" open{% if oob|default(false) %} hx-swap-oob="true"{% endif %}>
   <summary><h2>Crafting Metrics</h2></summary>
-  {% if detail.recipe %}
+  {% if detail.recipe and detail.recipe.is_verified is sameas false %}
+    <p class="metric-message">Recipe cost is unavailable until the recipe is verified.</p>
+  {% elif detail.recipe %}
     {% set missing = detail.recipe.ingredients | selectattr('price_status', 'equalto', 'Missing price') | map(attribute='display_name') | list %}
     {% set estimates = detail.recipe.ingredients | selectattr('price_status', 'equalto', 'Estimated price') | map(attribute='display_name') | list %}
     {% set stale = detail.recipe.ingredients | selectattr('price_status', 'equalto', 'Stale price') | map(attribute='display_name') | list %}

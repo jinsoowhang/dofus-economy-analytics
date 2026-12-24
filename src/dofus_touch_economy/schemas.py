@@ -204,6 +204,7 @@ class RecipeResponse(BaseModel):
     source: str
     source_version: str | None
     last_verified_date: date | None
+    is_verified: bool | None
     ingredients: list[RecipeIngredientResponse]
 
 

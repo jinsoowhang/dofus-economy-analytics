@@ -218,6 +218,7 @@ def _read_table(
     expected_columns = {column.name for column in contract.columns}
     operational_columns = {
         "sale_listings": {"owner_id"},
+        "recipes": {"verified_at"},
         "price_observations": {"contributor_id", "observed_by_contributor"},
     }.get(contract.name, set())
     if actual_columns - operational_columns != expected_columns:

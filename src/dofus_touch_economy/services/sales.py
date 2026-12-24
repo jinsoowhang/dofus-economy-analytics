@@ -7,17 +7,17 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
-from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListing
+from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListing, SourceRecord
 from dofus_touch_economy.normalization import normalize_item_name
 from dofus_touch_economy.price_sources import (
     OBSERVED_PRICE_SOURCES,
     estimated_price_clause,
     price_source_rank,
 )
-from dofus_touch_economy.recipe_scope import recipe_dataset_clause
+from dofus_touch_economy.recipe_scope import DOFUS_3_RECIPE_DATASET, recipe_dataset_clause
 from dofus_touch_economy.repositories.catalog import CatalogRepository
 from dofus_touch_economy.repositories.sales import SalesRepository
 from dofus_touch_economy.schemas import (
@@ -1087,9 +1087,13 @@ class SalesService:
         for recipe in self._session.scalars(
             select(Recipe)
             .where(
-                Recipe.crafted_item_id.in_(crafted_item_ids), recipe_dataset_clause(current=False)
+                Recipe.crafted_item_id.in_(crafted_item_ids),
+                recipe_dataset_clause(current=False, verified_only=False),
             )
-            .options(selectinload(Recipe.ingredients))
+            .options(
+                selectinload(Recipe.ingredients),
+                joinedload(Recipe.source_record).joinedload(SourceRecord.import_batch),
+            )
             .order_by(Recipe.crafted_item_id, Recipe.created_at, Recipe.id)
         ):
             recipes_by_item[recipe.crafted_item_id].append(recipe)
@@ -1098,7 +1102,7 @@ class SalesService:
         for listing in listings:
             as_of = _as_utc(as_of_by_listing_uuid[listing.uuid])
             available_recipes = recipes_by_item[listing.item_id]
-            selected_recipes[listing.uuid] = next(
+            recipe = next(
                 (
                     recipe
                     for recipe in reversed(available_recipes)
@@ -1106,6 +1110,13 @@ class SalesService:
                 ),
                 available_recipes[-1] if available_recipes else None,
             )
+            if (
+                recipe is not None
+                and recipe.source_record.import_batch.dataset == DOFUS_3_RECIPE_DATASET
+                and recipe.verified_at is None
+            ):
+                recipe = None
+            selected_recipes[listing.uuid] = recipe
 
         ingredient_item_ids = {
             ingredient.item_id

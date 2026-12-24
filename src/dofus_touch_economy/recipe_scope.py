@@ -7,7 +7,7 @@ from dofus_touch_economy.models import ImportBatch, Item, Recipe, SourceRecord
 DOFUS_3_RECIPE_DATASET = "dofus_pc_release"
 
 
-def recipe_dataset_clause(*, current: bool = True):
+def recipe_dataset_clause(*, current: bool = True, verified_only: bool = True):
     pc_batches = select(ImportBatch.id).where(
         ImportBatch.dataset == DOFUS_3_RECIPE_DATASET,
         ImportBatch.status == "completed",
@@ -23,7 +23,9 @@ def recipe_dataset_clause(*, current: bool = True):
         selected_pc_sources = pc_sources
     return or_(
         and_(
-            Recipe.crafted_item_id.in_(pc_items), Recipe.source_record_id.in_(selected_pc_sources)
+            Recipe.crafted_item_id.in_(pc_items),
+            Recipe.source_record_id.in_(selected_pc_sources),
+            *([Recipe.verified_at.is_not(None)] if verified_only else []),
         ),
         and_(
             ~pc_batches.exists(),

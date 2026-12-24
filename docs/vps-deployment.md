@@ -189,15 +189,24 @@ import/catalog commands. Private raw exports are never part of the image or Git.
 
 ## Start and connect HTTPS
 
-From the checkout on the VPS:
+From the checkout on the VPS, set `PC_RELEASE_DIRECTORY` to the readable,
+pinned Dofusdude artifact directory matching the active Tal Kasha import. Keep
+the audit report outside the checkout. On a first installation, provision Tal
+Kasha with that release after the migrations and before the audit.
 
 ```bash
+set -e
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml config --quiet
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml build app
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml run --rm app alembic upgrade head
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml run --rm -e DOFUS_APP_DATABASE_PATH=data/app/dofus_tal_kasha.sqlite3 app alembic upgrade head
+bash deploy/check-pc-recipes.sh "${PC_RELEASE_DIRECTORY:?}" "${PC_RECIPE_REPORT:?}"
 docker compose --env-file /etc/dofus-touch-economy/app.env -f deploy/compose.yml -f deploy/compose.public.yml up -d --wait
 ```
+
+A mismatch exits nonzero and leaves a JSON report with the item, differing field,
+hosted value, and pinned value. Resolve the discrepancy before switching images.
+The gate records verification dates only after the entire active release agrees.
 
 In NPM, create a Proxy Host for the selected hostname, forward using **HTTP** to
 `dofus-google-login` on port **4180**, and request a certificate with **Force SSL**.

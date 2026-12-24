@@ -80,17 +80,30 @@ def _rows(payload: Any, class_name: str) -> list[dict[str, Any]]:
     return [entry["data"] for entry in references if entry["type"]["class"] == class_name]
 
 
-def sync_dofus_release(
-    session_factory: sessionmaker[Session], source_directory: Path, *, refresh: bool = False
-) -> DofusSyncSummary:
+@dataclass(frozen=True)
+class DofusRelease:
+    version: str
+    checksum: str
+    items: dict[int, dict[str, Any]]
+    jobs: dict[int, str]
+    recipes: list[dict[str, Any]]
+    skipped: int
+    rejected_items: list[dict[str, Any]]
+
+
+def load_dofus_release(source_directory: Path) -> DofusRelease:
     release = json.loads((source_directory / "release.json").read_bytes())
     version = release["tag_name"]
-    payloads = {name: json.loads((source_directory / name).read_bytes()) for name in ASSETS}
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+        raise ValueError("Invalid Dofus release version")
+    payloads = {}
     digest = hashlib.sha256()
     digest.update(str(version).encode())
     for name in ASSETS:
         digest.update(name.encode())
-        digest.update((source_directory / name).read_bytes())
+        content = (source_directory / name).read_bytes()
+        digest.update(content)
+        payloads[name] = json.loads(content)
     checksum = digest.hexdigest()
     translations = payloads["en.json"]["entries"]
     jobs = {
@@ -149,6 +162,18 @@ def sync_dofus_release(
         result_ids.add(result_id)
         recipes.append(row)
 
+    return DofusRelease(version, checksum, by_id, jobs, recipes, skipped, rejected_items)
+
+
+def sync_dofus_release(
+    session_factory: sessionmaker[Session], source_directory: Path, *, refresh: bool = False
+) -> DofusSyncSummary:
+    from dofus_touch_economy.pinned_recipe_audit import audit_pinned_recipes
+
+    release = load_dofus_release(source_directory)
+    version, checksum = release.version, release.checksum
+    by_id, jobs, recipes = release.items, release.jobs, release.recipes
+    skipped, rejected_items = release.skipped, release.rejected_items
     with session_factory() as session:
         current_checksum = session.scalar(
             select(ImportBatch.checksum)
@@ -217,6 +242,7 @@ def sync_dofus_release(
             )
             session.add(record)
             items[item_id] = item
+        imported_recipes = []
         for row in recipes:
             row_number += 1
             # Preserve the original row; the explicit marker differentiates PC
@@ -240,6 +266,7 @@ def sync_dofus_release(
                 profession=jobs[row["jobId"]],
                 source_record=record,
             )
+            imported_recipes.append(recipe)
             for position, (item_id, quantity) in enumerate(
                 zip(
                     row["ingredientIds"]["Array"],
@@ -284,8 +311,17 @@ def sync_dofus_release(
                     ),
                 )
             )
+        session.flush()
         batch.status = "completed"
         batch.completed_at = datetime.now(UTC)
+        session.flush()
+        audit = audit_pinned_recipes(session, release)
+        if audit["differences"]:
+            raise ValueError(
+                f"Imported recipes differ from the release: {audit['differences'][:3]}"
+            )
+        for recipe in imported_recipes:
+            recipe.verified_at = batch.completed_at
         session.commit()
     return DofusSyncSummary(
         version, len(by_id), len(recipes), skipped, True, checksum, len(rejected_items)

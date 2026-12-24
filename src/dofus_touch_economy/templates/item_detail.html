@@ -40,11 +40,18 @@
         <p class="filter-help">
           {% if world.game == 'dofus' %}
           {{ detail.recipe.source }}{% if detail.recipe.source_version %} {{ detail.recipe.source_version }}{% endif %}
-          {% if detail.recipe.last_verified_date %} · Verified against this release {{ detail.recipe.last_verified_date }}{% endif %}
+          {% if detail.recipe.is_verified %}
+            · <strong>Verified</strong> · {{ detail.recipe.last_verified_date }}
+          {% else %}
+            · <strong>Unverified</strong>
+          {% endif %}
           {% else %}Standard profession requirement based on this recipe's
           {{ detail.recipe.ingredients | length }} ingredient {{ "slot" if detail.recipe.ingredients | length == 1 else "slots" }}.
           {% endif %}
         </p>
+        {% if detail.recipe.is_verified is sameas false %}
+          <p>This recipe is awaiting verification against the pinned release.</p>
+        {% else %}
         <div class="recipe-quantity-preview item-recipe-controls">
           <div class="recipe-quantity-field">
             <label for="recipe-craft-quantity">Craft Quantity</label>
@@ -172,6 +179,7 @@
           </tbody>
         </table>
         </div>
+        {% endif %}
       </details>
     {% endif %}
     {% include "fragments/recipe_metrics.html" %}

@@ -111,6 +111,33 @@ The icon archive comes from the same pinned release. Only matching regular PNG
 members are read; archive paths are never extracted. Missing icons are reported
 without blocking the catalog.
 
+## Verifying a pinned release
+
+Compare the active catalog with the same client data used to import it. Use
+`--verify` to record verification after a full match.
+
+```bash
+uv run dofus-audit-pc-recipes --pinned-release data/raw/dofus_pc/3.8.4.9
+uv run dofus-audit-pc-recipes --pinned-release data/raw/dofus_pc/3.8.4.9 --verify
+```
+
+Before changing the pin, compare the old and candidate artifacts. This produces
+a reviewable JSON diff covering additions, removals, names, professions,
+levels, and ingredient IDs, names and quantities. It uses neither app database.
+
+```bash
+uv run dofus-audit-pc-recipes --previous-release "$OLD_RELEASE" \
+  --pinned-release "$CANDIDATE_RELEASE" > data/reports/pc-release-changes.json
+```
+
+Item details show the pinned version and verification date. A change to the
+recipe or its item names clears verification until the recipe passes the pinned
+audit. Unverified PC recipes stay out of recipe costs, profit and crafting
+recommendations. Catalog renames retain the Ankama item identity and therefore
+retain the linked price observations and listings. The
+[VPS deploy workflow](vps-deployment.md#start-and-connect-https) checks the
+entire active release before switching the app.
+
 ## Auditing Dofus 3 recipes
 
 ```bash

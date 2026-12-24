@@ -881,3 +881,10 @@
   found 340 shared recipes with identical ingredients, quantities, professions,
   and required levels, two output-name differences, and 12 hosted-only recipes.
   Use the per-craft column when verifying against recipe sources.
+
+- December 23 Tal Kasha now gates deployment on an exact audit against the
+  pinned client assets. Verification is per recipe. Ingredient row, source,
+  recipe, or item-name changes clear verification, and unverified recipes stay
+  out of operational costing and crafting. Use the offline release-to-release
+  diff before changing the pin. Renames by Ankama ID retain linked prices and
+  listings. Production 3.8.4.9 matched all 4,526 pinned recipe rows.

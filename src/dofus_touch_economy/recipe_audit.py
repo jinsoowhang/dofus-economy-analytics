@@ -13,8 +13,14 @@ from sqlalchemy import URL, create_engine, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from dofus_touch_economy.config import Settings
+from dofus_touch_economy.dofus_sync import load_dofus_release
 from dofus_touch_economy.icon_fetcher import _fetch_json
 from dofus_touch_economy.models import Item, Recipe, RecipeIngredient, SourceRecord
+from dofus_touch_economy.pinned_recipe_audit import (
+    audit_pinned_recipes,
+    recipe_differences,
+    release_recipes,
+)
 from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.services.recipes import recipe_profession_level
 from dofus_touch_economy.worlds import WORLDS, validate_world_paths, world_settings
@@ -92,7 +98,7 @@ def audit_recipes(
         recipe.crafted_item.identity_category: recipe
         for recipe in session.scalars(
             select(Recipe)
-            .where(recipe_dataset_clause())
+            .where(recipe_dataset_clause(verified_only=False))
             .join(Recipe.crafted_item)
             .where(Item.identity_category.startswith("dofus:"))
             .options(
@@ -164,19 +170,57 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Audit Tal Kasha recipes against Teckium Dofus 3")
     parser.add_argument("--source-directory", type=Path, help="Use saved Teckium job JSON files")
     parser.add_argument("--item-id", type=int, action="append", default=[])
+    parser.add_argument(
+        "--pinned-release", type=Path, help="Compare against a pinned Dofus release"
+    )
+    parser.add_argument("--previous-release", type=Path, help="Diff old and new pinned releases")
+    parser.add_argument(
+        "--verify", action="store_true", help="Record verification after an exact match"
+    )
     args = parser.parse_args(argv)
+    if (args.verify or args.previous_release) and not args.pinned_release:
+        parser.error("--verify and --previous-release require --pinned-release")
+    if args.pinned_release and (args.source_directory or args.item_id):
+        parser.error("Pinned release verification covers every recipe")
+    if args.previous_release:
+        if args.verify:
+            parser.error("A release-to-release diff cannot verify a hosted database")
+        old = load_dofus_release(args.previous_release)
+        new = load_dofus_release(args.pinned_release)
+        changes = recipe_differences(release_recipes(old), release_recipes(new))
+        for change in changes:
+            change["previous"] = change.pop("hosted")
+        print(
+            json.dumps(
+                {
+                    "previous_version": old.version,
+                    "dataset_version": new.version,
+                    "differences": changes,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
     settings = Settings.from_env()
     validate_world_paths(settings)
     database_path = world_settings(settings, WORLDS[1]).database_path
     if not database_path.is_file():
         parser.error(f"Tal Kasha database does not exist: {database_path}")
     url = URL.create(
-        "sqlite", database=database_path.resolve().as_uri(), query={"mode": "ro", "uri": "true"}
+        "sqlite",
+        database=database_path.resolve().as_uri(),
+        query={"mode": "rw" if args.verify else "ro", "uri": "true"},
     )
     engine = create_engine(url)
     try:
         with Session(engine) as session:
-            report = audit_recipes(session, args.source_directory, args.item_id)
+            if args.pinned_release:
+                report = audit_pinned_recipes(
+                    session, load_dofus_release(args.pinned_release), verify=args.verify
+                )
+            else:
+                report = audit_recipes(session, args.source_directory, args.item_id)
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.exit(2, f"Recipe audit failed: {error}\n")
     finally:
