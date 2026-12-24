@@ -932,3 +932,9 @@
   observations, conflicts, weakest ingredient confidence, and a reprice queue
   weighted by the account's listing and plan ingredient demand. Provenance
   backfills require exact audit-batch and observation evidence.
+
+- Bulk automation confirmations include the UUID and source of each saved
+  price observation with its confidence and protection or conflict flags.
+  Listing and sale receipts identify each listing separately. A completed
+  sale points to its new sale observation, while the listing keeps its
+  original observation. The older undo receipt fields remain compatible.

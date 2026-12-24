@@ -915,7 +915,7 @@ class SalesService:
         source: str,
         capture_uuid: UUID | None,
         asking_prices: dict[UUID, int] | None = None,
-        sale_observations: list[PriceObservation] | None = None,
+        sale_observations: dict[UUID, PriceObservation] | None = None,
     ) -> list[SaleListing]:
         if not source.strip():
             raise ValueError("sale source must not be empty")
@@ -944,7 +944,7 @@ class SalesService:
                         source="sale_completed",
                     )
                     if sale_observations is not None:
-                        sale_observations.append(observation)
+                        sale_observations[listing.uuid] = observation
                 continue
             observation = self._new_price_observation(
                 listing.item_id,

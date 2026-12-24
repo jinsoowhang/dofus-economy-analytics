@@ -349,10 +349,13 @@ class PlanStatusCommand(PreviewCommand):
 def _price_change(row: PriceChange):
     return {
         "item": row.item.display_name,
+        "item_uuid": row.item.uuid,
+        "observation_uuid": row.observation_uuid,
         "previous": row.previous,
         "price": row.kamas,
         "source": row.source,
         "status": "protected" if row.protected else "current",
+        "protected": row.protected,
         "conflict": row.conflict,
         **(asdict(row.assessment) if row.assessment else {}),
     }
@@ -400,8 +403,14 @@ def _bulk_sales(access, command: SalesCommand, kind: Literal["sell", "list"]):
         operation = service.confirm(batch, fingerprint)
     except (SaleItemNotFound, SaleListingNotFound) as error:
         raise AutomationDenied(409, str(error)) from error
-    changed = len(json.loads(operation.details_json)["after"])
-    return {"rows_changed": changed, "undo_id": operation.uuid, "audit_id": call.finish(changed)}
+    details = json.loads(operation.details_json)
+    changed = len(details["after"])
+    return {
+        "rows_changed": changed,
+        "undo_id": operation.uuid,
+        "audit_id": call.finish(changed),
+        "rows": details["observations"],
+    }
 
 
 @api.post("/sales/bulk")

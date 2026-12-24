@@ -2,8 +2,9 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -37,6 +38,7 @@ class PriceChange:
     assessment: Confidence | None = None
     protected: bool = False
     conflict: bool = False
+    observation_uuid: UUID | None = None
 
 
 class BulkPriceService:
@@ -159,7 +161,7 @@ class BulkPriceService:
                     "A pasted value or current price changed. Preview the batch again."
                 )
             now = datetime.now(UTC)
-            self.session.add_all(
+            observations = [
                 PriceObservation(
                     item_id=change.item.id,
                     lot_quantity=1,
@@ -170,7 +172,13 @@ class BulkPriceService:
                     observed_by_contributor=True,
                 )
                 for change in changes
-            )
+            ]
+            self.session.add_all(observations)
+            self.session.flush()
+            changes = [
+                replace(change, observation_uuid=observation.uuid)
+                for change, observation in zip(changes, observations, strict=True)
+            ]
             if commit:
                 self.session.commit()
         except Exception:

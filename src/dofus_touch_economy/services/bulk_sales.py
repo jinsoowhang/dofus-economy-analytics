@@ -17,6 +17,14 @@ from sqlalchemy.orm import Session
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation, SaleListing, SalesBulkOperation
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.price_confidence import (
+    confidence_of,
+    has_conflict,
+    observed_unit_price,
+    ranked_prices,
+)
+from dofus_touch_economy.price_sources import TAL_KASHA
+from dofus_touch_economy.repositories.prices import PriceRepository
 from dofus_touch_economy.repositories.sales import SalesRepository
 from dofus_touch_economy.schemas import SaleListingCreate
 from dofus_touch_economy.services.sales import (
@@ -119,6 +127,7 @@ class BulkSales:
     def __init__(self, session: Session, market: str, *, commit: bool = True) -> None:
         self.session = session
         self.commit = commit
+        self.market = market
         self.sales = SalesService(session, market)
         self.repository = SalesRepository(session)
 
@@ -306,7 +315,7 @@ class BulkSales:
         self, listing_uuids: list[UUID], *, report: list[BatchRow] | None = None
     ) -> SalesBulkOperation:
         previous = [_snapshot(listing) for listing in self.repository.get_by_uuids(listing_uuids)]
-        sale_observations: list[PriceObservation] = []
+        sale_observations: dict[UUID, PriceObservation] = {}
         listings = self.sales.mark_listings_sold_at(
             listing_uuids,
             sold_at=datetime.now(UTC),
@@ -322,7 +331,7 @@ class BulkSales:
         previous: list[dict],
         listings: list[SaleListing],
         report: list[BatchRow] | None,
-        sale_observations: list[PriceObservation] | None = None,
+        sale_observations: dict[UUID, PriceObservation] | None = None,
     ) -> SalesBulkOperation:
         self.session.flush()
         self.session.expire_all()
@@ -333,7 +342,8 @@ class BulkSales:
                     "before": previous,
                     "after": [_snapshot(listing) for listing in listings],
                     "report": [_serialize_row(row) for row in report or ()],
-                    "sale_observation_ids": [row.id for row in sale_observations or ()],
+                    "sale_observation_ids": [row.id for row in (sale_observations or {}).values()],
+                    "observations": self._observation_receipt(listings, sale_observations),
                 },
                 default=str,
             ),
@@ -343,6 +353,74 @@ class BulkSales:
         if self.commit:
             self.session.commit()
         return operation
+
+    def _observation_receipt(
+        self, listings: list[SaleListing], sales: dict[UUID, PriceObservation] | None
+    ) -> list[dict]:
+        observations = (
+            sales
+            if sales is not None
+            else {
+                listing.uuid: listing.price_observation
+                for listing in listings
+                if listing.price_observation is not None
+            }
+        )
+        created_ids = {row.id for row in observations.values()}
+        groups = (
+            PriceRepository(self.session).observations_by_item(
+                self.market, {row.item_id for row in observations.values()}
+            )
+            if self.market == TAL_KASHA
+            else {}
+        )
+        now = datetime.now(UTC)
+        selected = {}
+        previous = {}
+        for item_id, group in groups.items():
+            selected[item_id] = ranked_prices(group, now, include_estimates=True)[0]
+            previous[item_id] = next(
+                iter(
+                    ranked_prices(
+                        [row for row in group if row.id not in created_ids],
+                        now,
+                        include_estimates=True,
+                    )
+                ),
+                None,
+            )
+        receipt = []
+        for listing in listings:
+            row = observations.get(listing.uuid)
+            detail = {
+                "listing_uuid": listing.uuid,
+                "item_uuid": listing.item.uuid,
+                "item": listing.item.display_name,
+                "observation_uuid": None,
+                "source": None,
+                "confidence": None,
+                "protected": None,
+                "conflict": None,
+            }
+            if row is not None:
+                detail.update(observation_uuid=row.uuid, source=row.source)
+            if row is not None and row.item_id in selected:
+                current = selected[row.item_id]
+                protected = current.id != row.id and observed_unit_price(
+                    current
+                ) != observed_unit_price(row)
+                detail.update(
+                    **asdict(confidence_of(row, groups[row.item_id], now)),
+                    protected=protected,
+                    conflict=has_conflict(row, previous[row.item_id]),
+                    status="protected"
+                    if protected
+                    else "current"
+                    if current.id == row.id
+                    else "recorded",
+                )
+            receipt.append(detail)
+        return receipt
 
     def undo(self, operation_uuid: UUID, *, kind: str | None = None) -> int:
         lock_sales_write(self.session)

@@ -120,3 +120,11 @@ Incomplete costs include the missing ingredients. The reprice queue ranks
 `(100 − confidence) × value at stake`, using the item's unit price times its
 ingredient demand in the account's active listings and saved plans. It falls
 back to unit price for items without linked demand and reports reasons per row.
+
+Bulk confirmations return one receipt row per saved price, listing, or sale.
+`observation_uuid` identifies the exact saved observation and can be looked up
+in the item's price history. Each row includes source, confidence, and conflict
+and protection flags. Listing and sale receipts also include `listing_uuid`.
+The selected observation is `current`. Equivalent observations retained in
+history are `recorded`. A row without an applicable observation has a null
+observation ID.

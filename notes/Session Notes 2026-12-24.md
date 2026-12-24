@@ -100,3 +100,29 @@
   reprice rows and 82 complete recipe cost confidence responses, and verified
   the automation API rejects Blair. Private deployment evidence is under
   `data/reports/price-confidence-2026-12-24/`.
+
+## Price observation receipts and second screenshot backfill
+
+- Muse verified price confidence live and relayed the approved receipt and
+  source-tag follow-ups. Matched the four December 24 09:32 Pacific batches
+  to 84 Tal Kasha observations. After making integrity-checked backups,
+  retagged 14 pack prices and 70 screenshot averages. The transaction verified
+  the complete price table apart from the approved source updates.
+  [Slack follow-up](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798134456003459)
+- Bulk confirmation rows now include the persisted observation UUID, source,
+  confidence, and protection and conflict flags. Listings and sales include
+  their listing UUID. Multi-quantity listing receipts identify each saved
+  observation separately. Completed sales point to the new sale observation
+  and preserve the existing undo links.
+- Focused tests exercised observation UUID lookups in history, protection in
+  price receipts, multiple equivalent listings, and the exact completed-sale
+  observation invalidated by undo.
+- `./scripts/check.sh` passed with 544 Python tests, 9 dbt seeds, 126 dbt
+  build and test checks, SQL lint, and public-file policy. Deployed with
+  verified backups and a clean audit of all 4,526 pinned Tal Kasha recipes.
+  Hosted API checks found Tynril Pistil current at screenshot-average
+  confidence 60 and Tourmaline current at pack confidence 80, verified the
+  new receipt preview fields, and confirmed Blair rejection. Confirmation
+  writes were exercised with synthetic records. The production deployment
+  preserved prior listings, prices, and plans after the source-only backfill.
+  Private evidence is under `data/reports/observation-receipts-2026-12-24/`.

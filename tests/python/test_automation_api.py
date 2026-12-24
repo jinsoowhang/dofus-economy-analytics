@@ -82,6 +82,11 @@ def test_bearer_sales_preview_confirm_undo_and_audit(hosted):
     confirmed = client.post(f"{API}/sales/bulk", headers=headers, json=command)
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["rows_changed"] == 1
+    receipt = confirmed.json()["rows"][0]
+    assert receipt["listing_uuid"] == before.json()["rows"][0]["uuid"]
+    assert receipt["source"] == "sale_completed"
+    assert receipt["confidence"] == 90
+    assert receipt["protected"] is False and receipt["conflict"] is False
     assert client.get(f"{API}/listings?status=active", headers=headers).json()["rows"] == []
     assert client.post(f"{API}/sales/bulk", headers=headers, json=command).status_code == 409
     undo_id = confirmed.json()["undo_id"]
@@ -90,6 +95,15 @@ def test_bearer_sales_preview_confirm_undo_and_audit(hosted):
     assert client.get(f"{API}/listings?status=active", headers=headers).json() == before.json()
 
     with factory() as session:
+        from dofus_touch_economy.models import PriceObservation
+
+        observation = session.scalar(
+            select(PriceObservation).where(
+                PriceObservation.uuid == UUID(receipt["observation_uuid"])
+            )
+        )
+        assert observation.source == "sale_completed" and observation.total_price == 800
+        assert observation.invalidated_at is not None
         token = session.get(AutomationToken, token_id)
         assert token.secret_hash != headers["Authorization"].split(".")[1]
         assert token.last_used_at is not None
@@ -150,8 +164,14 @@ def test_prices_listings_plans_and_export(hosted):
     )
     assert changed.status_code == 200, changed.text
     assert changed.json()["rows_changed"] == 1
+    price_receipt = changed.json()["rows"][0]
+    assert price_receipt["source"] == "manual"
+    assert price_receipt["confidence"] == 95
+    history_url = f"{API}/prices/{price_receipt['item_uuid']}/history"
+    history = client.get(history_url, headers=headers).json()["rows"]
+    assert history[0]["observation_uuid"] == price_receipt["observation_uuid"]
 
-    line = {"name": "Synthetic ring", "quantity": 1, "price": 100}
+    line = {"name": "Synthetic ring", "quantity": 2, "price": 100}
     preview = client.post(
         f"{API}/listings/bulk", headers=headers, json={"lines": [line], "dry_run": True}
     )
@@ -163,6 +183,25 @@ def test_prices_listings_plans_and_export(hosted):
         json={"lines": [{**line, "quantity": 182}], "dry_run": True},
     )
     assert blocked.json()["can_apply"] is False
+    listings = client.post(
+        f"{API}/listings/bulk",
+        headers=headers,
+        json={"lines": [line], "dry_run": False, "preview_id": preview.json()["preview_id"]},
+    )
+    assert listings.status_code == 200, listings.text
+    receipt = listings.json()["rows"]
+    assert len(receipt) == 2
+    assert len({row["observation_uuid"] for row in receipt}) == 2
+    assert len({row["listing_uuid"] for row in receipt}) == 2
+    assert {row["status"] for row in receipt} == {"current", "recorded"}
+    assert all(
+        row["source"] == "manual" and row["conflict"] and not row["protected"] for row in receipt
+    )
+    history_url = f"{API}/prices/{receipt[0]['item_uuid']}/history"
+    history = client.get(history_url, headers=headers).json()["rows"]
+    assert {row["observation_uuid"] for row in history[:2]} == {
+        row["observation_uuid"] for row in receipt
+    }
 
     saved = client.get(f"{API}/plans", headers=headers).json()["rows"][0]
     url = f"{API}/plans/{saved['uuid']}/status"
@@ -216,7 +255,8 @@ def test_price_confidence_protects_manual_and_surfaces_history_queue_and_cost(ho
     assert average["source"] == "screenshot_average"
     assert average["confidence"] == 60
     assert average["conflict"] is True
-    assert average["status"] == "protected"
+    assert average["status"] == "protected" and average["protected"] is True
+    assert UUID(average["observation_uuid"])
 
     def ore_price():
         prices = client.get(f"{API}/prices", headers=headers).json()["rows"]
