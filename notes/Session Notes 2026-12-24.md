@@ -63,3 +63,40 @@
   Confirmation and undo were verified with synthetic data. All earlier
   production price, listing, and plan rows matched their deployment backups.
   Private deployment evidence is under `data/reports/automation-api-2026-12-24/`.
+
+## Tal Kasha price confidence
+
+- Implemented the [API-first price confidence spec](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798133003687679).
+  Tal Kasha uses the shared selector for current operational prices and
+  costing. It ages scores after day three, marks quotes stale at 14 days,
+  and applies one boost for a distinct corroborating source within 10%.
+  A protected screenshot price is still stored as an observation. Blair
+  retains its existing price selection.
+- Bulk prices accepts request-level and per-line source tags and reports
+  protected rows and discrepancies over 30%. The API shows scored history,
+  recipe cost confidence, the weakest priced ingredient, and an explained
+  reprice queue ranked by value exposed. Current listing margins use
+  the same costing basis. Existing sales retain their stored cost snapshots.
+- Muse confirmed the 14-day cutoff, source-category independence, stale
+  fallback order, and per-item queue reasons. We reconciled five screenshot
+  audit batches against exact write windows, row counts, and item values.
+  Muse also confirmed the accented Purple Mégabwork Leather pack quote and
+  the 22,997 Primary Forest Substrate screenshot average. The 42,999 restoration
+  and the other manual rows retain their manual tags.
+  [Muse's correction](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798133819772059)
+- `./scripts/check.sh` passed with 544 Python tests, 9 dbt seeds, and 126 dbt
+  build and test checks. Synthetic tests exercised screenshot protection,
+  saved history, ageing, corroboration, weakest ingredient confidence, and
+  queue ordering. The cross-account sharing fixture now uses an asking price
+  close enough to corroborate the preceding sale.
+- Deployed with integrity-checked backups of both databases and a clean audit
+  of all 4,526 pinned Tal Kasha recipes. Backfilled only the source field for
+  114 screenshot averages and 18 screenshot packs. A transaction comparison
+  verified every other price field. Existing listings and plans matched the
+  backups, and the Blair database was outside the backfill.
+- Verified the 22,997 observation is in history with the screenshot-average
+  tag while 42,999 is still current as manual. A live API dry run returned
+  `protected` and flagged the conflict. Also checked a page of 100 sorted
+  reprice rows and 82 complete recipe cost confidence responses, and verified
+  the automation API rejects Blair. Private deployment evidence is under
+  `data/reports/price-confidence-2026-12-24/`.

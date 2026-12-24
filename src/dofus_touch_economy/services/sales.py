@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListing, SourceRecord
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.price_confidence import ranked_prices
 from dofus_touch_economy.price_sources import (
     OBSERVED_PRICE_SOURCES,
     TAL_KASHA,
@@ -1210,19 +1211,17 @@ class SalesService:
             as_of = _as_utc(as_of_by_listing_uuid[listing.uuid])
             ingredient_prices: list[IngredientPrice] = []
             for ingredient in recipe.ingredients:
-                observation = (
-                    None
-                    if ingredient.item_id is None
-                    else next(
-                        (
-                            candidate
-                            for candidate in reversed(price_history_by_item[ingredient.item_id])
-                            if _as_utc(candidate.observed_at) <= as_of
-                            and _as_utc(candidate.recorded_at) <= as_of
-                        ),
-                        None,
-                    )
+                candidates = (
+                    candidate
+                    for candidate in reversed(price_history_by_item.get(ingredient.item_id, ()))
+                    if _as_utc(candidate.observed_at) <= as_of
+                    and _as_utc(candidate.recorded_at) <= as_of
                 )
+                if self._market_context == TAL_KASHA:
+                    candidates = iter(
+                        ranked_prices(list(candidates), as_of, include_estimates=False)
+                    )
+                observation = next(candidates, None)
                 ingredient_prices.append(
                     IngredientPrice(
                         quantity=ingredient.quantity,

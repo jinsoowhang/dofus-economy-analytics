@@ -338,13 +338,14 @@ def test_accounts_share_market_but_private_reports_and_world_preferences_are_sep
             assert report.snapshot.sold_today == 0
             assert report.snapshot.revenue_today == 0
             assert PriceService(session, market).current_for_item(item.id).total_price == 900
+            # Tal Kasha corroborates the new asking price with the earlier sale.
             SalesService(session, market).start(
-                SaleListingCreate(item_uuid=item.uuid, asking_price=1200)
+                SaleListingCreate(item_uuid=item.uuid, asking_price=975)
             )
         with factory() as session:
             assert SalesService(session, market).active() == []
             assert len(SalesService(session, market).sold()) == 1
-            assert PriceService(session, market).current_for_item(item.id).total_price == 1200
+            assert PriceService(session, market).current_for_item(item.id).total_price == 975
             assert session.scalar(select(func.count(PriceObservation.id))) == 3
     # The registry is central even for a first visit to the PC workspace.
     with pc_factory() as session:

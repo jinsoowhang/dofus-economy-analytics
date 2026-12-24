@@ -923,3 +923,12 @@
   previews, warnings, and undo rules are shared with the UI. Recheck
   revocation before confirming any write. Current limit is 60 requests per
   token per minute. Scope the gateway rule exactly to the automation prefix.
+
+- December 24 Tal Kasha price selection uses source and age confidence in the
+  shared operational price repository. Different recent sources agreeing
+  within 10% can corroborate a price once. At 14 full days a quote is stale.
+  Fresh eligible quotes rank by confidence and recency. When all are stale,
+  the newest eligible quote wins. The automation API reports protected
+  observations, conflicts, weakest ingredient confidence, and a reprice queue
+  weighted by the account's listing and plan ingredient demand. Provenance
+  backfills require exact audit-batch and observation evidence.

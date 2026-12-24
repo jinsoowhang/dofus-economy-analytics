@@ -6,12 +6,21 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
-from dofus_touch_economy.models import Item, Recipe, SaleListing
+from dofus_touch_economy.models import Item, PriceObservation, Recipe, SaleListing, utc_now
+from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.price_confidence import (
+    PriceSource,
+    as_utc,
+    confidence_of,
+    has_conflict,
+    preceding_price,
+    ranked_prices,
+)
 from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.repositories.prices import PriceRepository
 from dofus_touch_economy.services.automation import (
@@ -20,9 +29,10 @@ from dofus_touch_economy.services.automation import (
     AutomationDenied,
     authenticate,
 )
-from dofus_touch_economy.services.bulk_prices import BulkPriceService
+from dofus_touch_economy.services.bulk_prices import BulkPriceService, PriceChange
 from dofus_touch_economy.services.bulk_sales import BatchRequest, BulkSales, SaleLine
 from dofus_touch_economy.services.crafting_planner import CraftingPlanner, PlannerInput, PlanStatus
+from dofus_touch_economy.services.price_quality import latest_conflict, recipe_costs, reprice_queue
 from dofus_touch_economy.services.pricing import unit_price
 from dofus_touch_economy.services.recipes import recipe_profession_level
 from dofus_touch_economy.services.sales import (
@@ -86,27 +96,80 @@ Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0)]
 
 
+def _price_row(row: PriceObservation, group: list[PriceObservation], now):
+    return {
+        "observation_uuid": row.uuid,
+        "price": str(unit_price(row.total_price, row.lot_quantity)),
+        "source": row.source,
+        "lot_quantity": row.lot_quantity,
+        "total_price": row.total_price,
+        "observed_at": as_utc(row.observed_at),
+        **asdict(confidence_of(row, group, now)),
+    }
+
+
 @api.get("/prices")
 def prices(access: Read, offset: Offset = 0, limit: Limit = 100):
     call, settings = access
-    current = PriceRepository(call.session).latest_valid_for_market(
-        settings.market_context, include_estimates=True
-    )
-    current.sort(key=lambda row: row.item_id)
-    return {
-        "rows": [
+    now = utc_now()
+    groups = PriceRepository(call.session).observations_by_item(settings.market_context)
+    rows = []
+    for item_id in sorted(groups)[offset : offset + limit]:
+        group = groups[item_id]
+        row = ranked_prices(group, now, include_estimates=True)[0]
+        conflict = latest_conflict(group)
+        rows.append(
             {
                 "item": row.item.display_name,
                 "item_uuid": row.item.uuid,
-                "price": str(unit_price(row.total_price, row.lot_quantity)),
-                "source": row.source,
-                "lot_quantity": row.lot_quantity,
-                "total_price": row.total_price,
-                "observed_at": row.observed_at,
+                **_price_row(row, group, now),
+                "conflict": conflict is not None,
+                "conflicting_observation_uuid": conflict.uuid if conflict is not None else None,
             }
-            for row in current[offset : offset + limit]
+        )
+    return {"rows": rows, "total": len(groups)}
+
+
+@api.get("/prices/reprice-queue")
+def price_queue(access: Read, offset: Offset = 0, limit: Limit = 100):
+    call, settings = access
+    entries = reprice_queue(call.session, settings.market_context, utc_now())
+    rows = []
+    for entry in entries[offset : offset + limit]:
+        row = asdict(entry)
+        row.update(row.pop("confidence"))
+        for key in ("price", "value_at_stake", "priority"):
+            row[key] = str(row[key])
+        rows.append(row)
+    return {"rows": rows, "total": len(entries)}
+
+
+@api.get("/prices/{item_uuid}/history")
+def price_history(item_uuid: UUID, access: Read, offset: Offset = 0, limit: Limit = 100):
+    call, settings = access
+    item = call.session.scalar(select(Item).where(Item.uuid == item_uuid))
+    if item is None:
+        raise HTTPException(404, "Item not found.")
+    now = utc_now()
+    rows = (
+        PriceRepository(call.session)
+        .observations_by_item(settings.market_context, {item.id}, include_invalidated=True)
+        .get(item.id, [])
+    )
+    active = [row for row in rows if row.invalidated_at is None]
+    selected = next(iter(ranked_prices(active, now, include_estimates=True)), None)
+    rows.sort(key=lambda row: (as_utc(row.recorded_at), row.id), reverse=True)
+    return {
+        "rows": [
+            {
+                **_price_row(row, active, now),
+                "current": row is selected,
+                "invalidated": row.invalidated_at is not None,
+                "conflict": has_conflict(row, preceding_price(row, rows)),
+            }
+            for row in rows[offset : offset + limit]
         ],
-        "total": len(current),
+        "total": len(rows),
     }
 
 
@@ -117,7 +180,7 @@ def listings(
     offset: Offset = 0,
     limit: Limit = 100,
 ):
-    call, _ = access
+    call, settings = access
     query = select(SaleListing).options(joinedload(SaleListing.item)).order_by(SaleListing.id)
     if status != "all":
         query = query.where(
@@ -125,8 +188,26 @@ def listings(
             if status == "active"
             else SaleListing.date_sold.is_not(None)
         )
-    return {
-        "rows": [
+    records = list(call.session.scalars(query.offset(offset).limit(limit)))
+    active_items = {row.item_id for row in records if row.date_sold is None}
+    current_recipes = list(
+        call.session.scalars(
+            select(Recipe)
+            .where(Recipe.crafted_item_id.in_(active_items), recipe_dataset_clause())
+            .options(selectinload(Recipe.ingredients))
+            .order_by(Recipe.id)
+        )
+    )
+    costs = recipe_costs(call.session, settings.market_context, current_recipes, utc_now())
+    rows = []
+    for row in records:
+        cost = costs.get(row.item_id) if row.date_sold is None else None
+        estimate = (
+            unit_price(row.asking_price, row.lot_quantity) - cost.recipe_cost
+            if cost is not None and cost.recipe_cost is not None and row.asking_price is not None
+            else None
+        )
+        rows.append(
             {
                 "uuid": row.uuid,
                 "item": row.item.display_name,
@@ -139,15 +220,25 @@ def listings(
                 "listed_at": row.selling_started_at,
                 "sold_at": row.date_sold,
                 "status": "sold" if row.date_sold else "active",
+                "cost_confidence": _cost_response(cost),
+                "estimated_profit_each": str(estimate) if estimate is not None else None,
             }
-            for row in call.session.scalars(query.offset(offset).limit(limit))
-        ]
+        )
+    return {"rows": rows}
+
+
+def _cost_response(cost):
+    if cost is None:
+        return None
+    return {
+        **asdict(cost),
+        "recipe_cost": str(cost.recipe_cost) if cost.recipe_cost is not None else None,
     }
 
 
 @api.get("/recipes")
 def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
-    call, _ = access
+    call, settings = access
     query = (
         select(Recipe)
         .join(Item, Recipe.crafted_item_id == Item.id)
@@ -161,6 +252,8 @@ def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
         .offset(offset)
         .limit(limit)
     )
+    records = list(call.session.scalars(query))
+    costs = recipe_costs(call.session, settings.market_context, records, utc_now())
     return {
         "rows": [
             {
@@ -170,11 +263,12 @@ def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
                 "profession": row.profession,
                 "required_level": recipe_profession_level(row),
                 "verified_at": row.verified_at,
+                "cost_confidence": _cost_response(costs[row.crafted_item_id]),
                 "ingredients": [
                     {"item": item.raw_name, "quantity": item.quantity} for item in row.ingredients
                 ],
             }
-            for row in call.session.scalars(query)
+            for row in records
         ]
     }
 
@@ -221,8 +315,23 @@ class PreviewCommand(BaseModel):
     preview_id: UUID | None = None
 
 
+class PriceLine(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=250, pattern=r"^[^\r\n]+$")
+    price: int = Field(gt=0, le=2**63 - 1)
+    source: PriceSource | None = None
+
+
 class PricesCommand(PreviewCommand):
-    pasted: str = Field(min_length=1, max_length=250_000)
+    pasted: str | None = Field(default=None, min_length=1, max_length=250_000)
+    lines: list[PriceLine] | None = Field(default=None, min_length=1, max_length=500)
+    source: PriceSource = "manual"
+
+    @model_validator(mode="after")
+    def one_input(self):
+        if (self.pasted is None) == (self.lines is None):
+            raise ValueError("Supply either pasted prices or structured lines.")
+        return self
 
 
 class SalesCommand(PreviewCommand):
@@ -237,25 +346,43 @@ class PlanStatusCommand(PreviewCommand):
     status: PlanStatus
 
 
+def _price_change(row: PriceChange):
+    return {
+        "item": row.item.display_name,
+        "previous": row.previous,
+        "price": row.kamas,
+        "source": row.source,
+        "status": "protected" if row.protected else "current",
+        "conflict": row.conflict,
+        **(asdict(row.assessment) if row.assessment else {}),
+    }
+
+
 @api.post("/prices/bulk")
 def bulk_prices(access: WritePrices, command: PricesCommand):
     call, settings = access
     service = BulkPriceService(call.session, settings.market_context)
+    lines = command.lines or []
+    pasted = command.pasted or "\n".join(f"{line.name} - {line.price}" for line in lines)
+    sources = {normalize_item_name(line.name): line.source for line in lines if line.source}
     if command.dry_run:
-        rows, fingerprint = service.preview(command.pasted)
+        rows, fingerprint = service.preview(pasted, source=command.source, sources=sources)
         return {
             "preview_id": call.finish(preview_hash=fingerprint),
-            "rows": [
-                {"item": row.item.display_name, "previous": row.previous, "price": row.kamas}
-                for row in rows
-            ],
+            "rows": [_price_change(row) for row in rows],
         }
     fingerprint = call.consume_preview(command.preview_id)
     try:
-        changed = service.save(command.pasted, fingerprint, commit=False)
+        rows = service.apply(
+            pasted, fingerprint, commit=False, source=command.source, sources=sources
+        )
     except ValueError as error:
         raise AutomationDenied(409, str(error)) from error
-    return {"rows_changed": changed, "audit_id": call.finish(changed)}
+    return {
+        "rows_changed": len(rows),
+        "audit_id": call.finish(len(rows)),
+        "rows": [_price_change(row) for row in rows],
+    }
 
 
 def _bulk_sales(access, command: SalesCommand, kind: Literal["sell", "list"]):

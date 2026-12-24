@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation
-from dofus_touch_economy.price_sources import OBSERVED_PRICE_SOURCES, is_estimated_price
+from dofus_touch_economy.price_sources import OBSERVED_PRICE_SOURCES, TAL_KASHA, is_estimated_price
 from dofus_touch_economy.repositories.prices import PriceRepository
 from dofus_touch_economy.schemas import (
     CurrentPriceResponse,
@@ -90,7 +90,10 @@ def price_freshness(
     age_days = max((reference_time.astimezone(UTC).date() - observed_at.date()).days, 0)
     if current_price.is_estimated:
         return age_days, "Estimated price"
-    return age_days, "Stale price" if age_days > 14 else "Current price"
+    stale = age_days > 14
+    if current_price.market_context == TAL_KASHA:
+        stale = reference_time - current_price.observed_at >= timedelta(days=14)
+    return age_days, "Stale price" if stale else "Current price"
 
 
 class PriceService:
@@ -261,6 +264,12 @@ def _current_price_response(observation: PriceObservation) -> CurrentPriceRespon
             if observation.source == "manual_estimated_date"
             else "Observed sale"
             if observation.source == "sale_completed"
+            else "Screenshot pack"
+            if observation.source == "screenshot_pack"
+            else "Screenshot average"
+            if observation.source == "screenshot_average"
+            else "Online reference"
+            if observation.source == "online"
             else "Observed screenshot"
             if observation.source in OBSERVED_PRICE_SOURCES
             else "Imported"

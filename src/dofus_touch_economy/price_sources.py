@@ -11,6 +11,7 @@ OBSERVED_PRICE_SOURCES = (
     "slack_market_capture",
     "slack_sold_capture",
 )
+TAL_KASHA_OBSERVED_SOURCES = (*OBSERVED_PRICE_SOURCES, "screenshot_pack", "screenshot_average")
 TAL_KASHA = "Tal Kasha"
 
 
@@ -24,7 +25,7 @@ def estimated_price_clause():
                     PriceObservation.contributor_id != OWNER_ID,
                     PriceObservation.observed_by_contributor.is_(False),
                 ),
-                PriceObservation.source.not_in(OBSERVED_PRICE_SOURCES),
+                PriceObservation.source.not_in(TAL_KASHA_OBSERVED_SOURCES),
             ),
         ),
     )
@@ -35,7 +36,7 @@ def is_estimated_price(observation: PriceObservation) -> bool:
         observation.market_context == TAL_KASHA
         and (
             (observation.contributor_id != OWNER_ID and not observation.observed_by_contributor)
-            or observation.source not in OBSERVED_PRICE_SOURCES
+            or observation.source not in TAL_KASHA_OBSERVED_SOURCES
         )
     )
 

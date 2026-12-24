@@ -86,3 +86,37 @@ dofus_api "$base/plans/00000000-0000-0000-0000-000000000000/status" --json \
 Errors include a `detail` string or an array of field-validation errors.
 Confirmations and immediate undo return `rows_changed` and `audit_id`. Bulk sales
 and listing confirmations also return an `undo_id` for the latest operation.
+
+## Tal Kasha price confidence
+
+`GET /prices` exposes the selected price's source, score, label, age, staleness,
+and latest conflict flag. `GET /prices/{item_uuid}/history` exposes the same
+assessment per observation, plus current and invalidation status. A conflict
+means the incoming price differed from the prior current price by more than 30%.
+
+Manual observations start at 95, completed sales at 90, screenshot packs at 80,
+screenshot averages at 60, and online references at 30. Placeholders and
+unverified sources start at 10. Confidence drops 2 points per full day after
+day 3, to a minimum of 10. Within 14 days, another source category agreeing
+within 10% adds 10 points, capped at 100. At 14 days a price is stale. Selection
+prefers the highest-scoring fresh eligible price, then falls back to the
+newest eligible price when all are stale. Online and placeholder prices stay
+outside recipe costing.
+
+A bulk price request accepts either the original `pasted` string with a
+request-level `source`, or structured `lines` with optional per-line overrides.
+The source defaults to `manual` for older clients. A row with status
+`protected` is saved in history, with the higher-confidence price still current.
+Repeat the same source tags when confirming the preview.
+
+```bash
+dofus_api "$base/prices/bulk" --json   '{"dry_run":true,"source":"screenshot_average","lines":[{"name":"Example Ore","price":800},{"name":"Example Fiber","price":120,"source":"screenshot_pack"}]}'
+dofus_api "$base/prices/00000000-0000-0000-0000-000000000000/history"
+dofus_api "$base/prices/reprice-queue"
+```
+
+Recipe and active listing reads include cost confidence and the weakest ingredient.
+Incomplete costs include the missing ingredients. The reprice queue ranks
+`(100 − confidence) × value at stake`, using the item's unit price times its
+ingredient demand in the account's active listings and saved plans. It falls
+back to unit price for items without linked demand and reports reasons per row.

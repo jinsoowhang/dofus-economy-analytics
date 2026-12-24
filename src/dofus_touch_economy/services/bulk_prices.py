@@ -1,6 +1,7 @@
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -10,6 +11,15 @@ from sqlalchemy.orm import Session
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
 from dofus_touch_economy.models import Item, PriceObservation
 from dofus_touch_economy.normalization import normalize_item_name
+from dofus_touch_economy.price_confidence import (
+    Confidence,
+    PriceSource,
+    confidence_of,
+    has_conflict,
+    ranked_prices,
+)
+from dofus_touch_economy.price_sources import TAL_KASHA
+from dofus_touch_economy.repositories.prices import PriceRepository
 from dofus_touch_economy.schemas import CurrentPriceResponse
 from dofus_touch_economy.services.pricing import PriceService
 from dofus_touch_economy.services.sales import lock_sales_write
@@ -23,6 +33,10 @@ class PriceChange:
     item: Item
     previous: CurrentPriceResponse | None
     kamas: int
+    source: PriceSource
+    assessment: Confidence | None = None
+    protected: bool = False
+    conflict: bool = False
 
 
 class BulkPriceService:
@@ -30,7 +44,13 @@ class BulkPriceService:
         self.session = session
         self.market_context = market_context
 
-    def preview(self, pasted: str) -> tuple[list[PriceChange], str]:
+    def preview(
+        self,
+        pasted: str,
+        *,
+        source: PriceSource = "manual",
+        sources: Mapping[str, PriceSource] | None = None,
+    ) -> tuple[list[PriceChange], str]:
         lines = [
             (number, line.strip())
             for number, line in enumerate(pasted.splitlines(), 1)
@@ -64,25 +84,76 @@ class BulkPriceService:
         previous = PriceService(self.session, self.market_context).current_for_items(
             [item.id for item in ordered_items], include_estimates=True
         )
-        changes = [
-            PriceChange(item, previous.get(item.id), prices[item.normalized_name])
-            for item in ordered_items
-        ]
+        now = datetime.now(UTC)
+        groups = (
+            PriceRepository(self.session).observations_by_item(
+                self.market_context, {item.id for item in ordered_items}
+            )
+            if self.market_context == TAL_KASHA
+            else {}
+        )
+        changes = []
+        for item in ordered_items:
+            kamas = prices[item.normalized_name]
+            origin = (sources or {}).get(item.normalized_name, source)
+            current = previous.get(item.id)
+            if self.market_context != TAL_KASHA:
+                changes.append(PriceChange(item, current, kamas, origin))
+                continue
+            group = groups.get(item.id, [])
+            draft = PriceObservation(
+                item_id=item.id,
+                market_context=self.market_context,
+                source=origin,
+                contributor_id=self.session.owner_id,
+                observed_by_contributor=True,
+                observed_at=now,
+                recorded_at=now,
+                lot_quantity=1,
+                total_price=kamas,
+            )
+            before = next(iter(ranked_prices(group, now, include_estimates=True)), None)
+            after = ranked_prices([*group, draft], now, include_estimates=True)[0]
+            changes.append(
+                PriceChange(
+                    item,
+                    current,
+                    kamas,
+                    origin,
+                    confidence_of(draft, group, now),
+                    protected=after is not draft,
+                    conflict=has_conflict(draft, before),
+                )
+            )
         snapshot = [
             (
                 str(change.item.uuid),
                 str(change.previous.observation_uuid) if change.previous else None,
                 change.kamas,
+                change.source,
+                change.protected,
+                change.conflict,
             )
             for change in changes
         ]
         token = hashlib.sha256(json.dumps([self.market_context, snapshot]).encode()).hexdigest()
         return changes, token
 
-    def save(self, pasted: str, preview_token: str, *, commit: bool = True) -> int:
+    def save(self, pasted: str, preview_token: str) -> int:
+        return len(self.apply(pasted, preview_token))
+
+    def apply(
+        self,
+        pasted: str,
+        preview_token: str,
+        *,
+        commit: bool = True,
+        source: PriceSource = "manual",
+        sources: Mapping[str, PriceSource] | None = None,
+    ) -> list[PriceChange]:
         lock_sales_write(self.session)
         try:
-            changes, token = self.preview(pasted)
+            changes, token = self.preview(pasted, source=source, sources=sources)
             if token != preview_token:
                 raise ValueError(
                     "A pasted value or current price changed. Preview the batch again."
@@ -95,7 +166,7 @@ class BulkPriceService:
                     total_price=change.kamas,
                     observed_at=now,
                     market_context=self.market_context,
-                    source="manual",
+                    source=change.source,
                     observed_by_contributor=True,
                 )
                 for change in changes
@@ -105,4 +176,4 @@ class BulkPriceService:
         except Exception:
             self.session.rollback()
             raise
-        return len(changes)
+        return changes

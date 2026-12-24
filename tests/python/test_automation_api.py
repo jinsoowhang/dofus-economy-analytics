@@ -180,3 +180,105 @@ def test_prices_listings_plans_and_export(hosted):
     assert client.get(f"{API}/plans", headers=headers).json()["rows"][0]["status"] == "listed"
     assert client.get(f"{API}/recipes", headers=headers).json()["rows"][0]["ingredients"]
     assert client.get(f"{API}/export", headers=headers).content.startswith(b"PK")
+
+
+def test_price_confidence_protects_manual_and_surfaces_history_queue_and_cost(hosted, monkeypatch):
+    from dofus_touch_economy.routers import automation_api
+
+    client, _ = hosted
+    headers, _ = issue_token(client, ["read", "write:prices"])
+
+    def enter(payload):
+        endpoint = f"{API}/prices/bulk"
+        preview = client.post(endpoint, headers=headers, json={**payload, "dry_run": True})
+        assert preview.status_code == 200, preview.text
+        applied = client.post(
+            endpoint,
+            headers=headers,
+            json={
+                **payload,
+                "dry_run": False,
+                "preview_id": preview.json()["preview_id"],
+            },
+        )
+        assert applied.status_code == 200, applied.text
+        return applied.json()["rows"][0]
+
+    assert enter({"pasted": "Synthetic ore - 43000"})["confidence"] == 95
+    average = enter(
+        {
+            "source": "online",
+            "lines": [
+                {"name": "Synthetic ore", "price": 23000, "source": "screenshot_average"},
+            ],
+        }
+    )
+    assert average["source"] == "screenshot_average"
+    assert average["confidence"] == 60
+    assert average["conflict"] is True
+    assert average["status"] == "protected"
+
+    def ore_price():
+        prices = client.get(f"{API}/prices", headers=headers).json()["rows"]
+        return next(row for row in prices if row["item"] == "Synthetic ore")
+
+    current = ore_price()
+    assert current["price"] == "43000"
+    assert current["confidence"] == 95
+    assert current["conflict"] is True
+    item_id = current["item_uuid"]
+    history = client.get(f"{API}/prices/{item_id}/history", headers=headers).json()["rows"]
+    assert history[0]["source"] == "screenshot_average" and history[0]["current"] is False
+    assert history[0]["conflict"] is True
+    assert history[1]["current"] is True
+
+    queued = client.get(f"{API}/prices/reprice-queue", headers=headers).json()["rows"]
+    assert queued[0]["item"] == "Synthetic ore"
+    assert queued[0]["active_listing_units"] == 2
+    assert queued[0]["value_at_stake"] == "86000"
+    assert "Conflicting screenshot_average observation" in queued[0]["reasons"]
+
+    recipe = client.get(f"{API}/recipes", headers=headers).json()["rows"][0]
+    assert recipe["cost_confidence"] == {
+        "recipe_cost": "86000",
+        "confidence": 95,
+        "weakest_ingredient": "Synthetic ore",
+        "missing_ingredients": [],
+    }
+    listing = client.get(f"{API}/listings?status=active", headers=headers).json()["rows"][0]
+    assert listing["estimated_profit_each"] == "-85200"
+    assert listing["cost_confidence"] == recipe["cost_confidence"]
+
+    reference = utc_now()
+    monkeypatch.setattr(automation_api, "utc_now", lambda: reference + timedelta(days=7))
+    assert ore_price()["confidence"] == 87
+    monkeypatch.setattr(automation_api, "utc_now", lambda: reference + timedelta(days=14))
+    stale = ore_price()
+    assert stale["stale"] is True
+    assert stale["price"] == "23000"
+    assert stale["confidence"] == 38
+
+
+def test_corroboration_requires_distinct_recent_sources():
+    from dofus_touch_economy.models import PriceObservation
+    from dofus_touch_economy.price_confidence import confidence_of
+
+    now = utc_now()
+
+    def sample(source, total_price, age=0):
+        observed = now - timedelta(days=age)
+        return PriceObservation(
+            source=source,
+            contributor_id="owner",
+            observed_at=observed,
+            total_price=total_price,
+            lot_quantity=1,
+        )
+
+    manual = sample("manual", 400)
+    duplicate = sample("manual", 401)
+    old_pack = sample("screenshot_pack", 420, 14)
+    close_pack = sample("screenshot_pack", 420)
+    assert confidence_of(manual, [manual, duplicate, old_pack], now).confidence == 95
+    assert confidence_of(manual, [manual, close_pack], now).confidence == 100
+    assert confidence_of(sample("game_average", 410, 35), [manual], now).confidence == 10
