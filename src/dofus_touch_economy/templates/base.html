@@ -100,7 +100,7 @@
             </div>
           </details>
           <details class="site-menu">
-            <summary class="site-tab{% if active_tab in ['access_requests', 'api_tokens', 'bigquery_sync', 'dashboard', 'insights'] %} is-active{% endif %}">
+            <summary class="site-tab{% if active_tab in ['access_requests', 'api_tokens', 'backups', 'bigquery_sync', 'dashboard', 'insights'] %} is-active{% endif %}">
               <span>Data</span>
               <span class="site-menu-caret" aria-hidden="true">&#9662;</span>
             </summary>
@@ -112,9 +112,9 @@
               {% if request.state.account.is_admin %}<a href="/bigquery-sync" class="site-submenu-link{% if active_tab == 'bigquery_sync' %} is-active{% endif %}"{% if active_tab == 'bigquery_sync' %} aria-current="page"{% endif %}>BigQuery Sync</a>{% endif %}
               <a href="/dashboard" class="site-submenu-link{% if active_tab == 'dashboard' %} is-active{% endif %}"{% if active_tab == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
               <a href="/insights" class="site-submenu-link{% if active_tab == 'insights' %} is-active{% endif %}"{% if active_tab == 'insights' %} aria-current="page"{% endif %}>Insights</a>
+              <a href="/settings/backups?world={{ world.key }}" class="site-submenu-link{% if active_tab == 'backups' %} is-active{% endif %}"{% if active_tab == 'backups' %} aria-current="page"{% endif %}>Backups</a>
             </div>
           </details>
-          <a href="/settings/backups?world={{ world.key }}" class="site-tab{% if active_tab == 'backups' %} is-active{% endif %}"{% if active_tab == 'backups' %} aria-current="page"{% endif %}>Backups</a>
           {% if request.app.state.settings.public_origin %}
             <a href="/privacy" class="site-tab">Privacy</a>
           {% endif %}

@@ -912,7 +912,7 @@
   a new manual observation. Daily account ZIPs are kept for 30 UTC dates. Use
   the documented pre-deploy command for integrity-checked operator backups of
   both SQLite databases before mutation. Hosted Alembic also snapshots the
-  target database before a direct migration.
+  target database before a direct migration. Find Backups in the Data menu.
 
 - December 24 Tal Kasha automation uses Google-authenticated token management
   and a Bearer-only API mount at `/api/automation/v1/`. Store 256-bit token

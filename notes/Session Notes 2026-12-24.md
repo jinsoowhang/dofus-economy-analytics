@@ -126,3 +126,10 @@
   writes were exercised with synthetic records. The production deployment
   preserved prior listings, prices, and plans after the source-only backfill.
   Private evidence is under `data/reports/observation-receipts-2026-12-24/`.
+
+## Backup navigation
+
+- Moved Backups into the Data menu. The page marks Data and Backups active,
+  and the link carries the selected workspace for both Blair and Tal Kasha.
+- `./scripts/check.sh` passed with 546 Python tests, 9 dbt seeds, 126 dbt
+  build and test checks, SQL lint, and the public-file policy check.

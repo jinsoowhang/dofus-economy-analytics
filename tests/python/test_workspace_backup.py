@@ -163,6 +163,17 @@ def _restore_key(response):
     return re.search(r'name="key" value="([^"]+)"', response.text).group(1)
 
 
+@pytest.mark.parametrize("world", WORLDS, ids=lambda world: world.key)
+def test_backups_is_active_in_data_navigation(client, world):
+    path = f"{BASE}?world={world.key}"
+    response = client.get(path)
+    assert response.status_code == 200
+    assert re.search(r'<summary class="site-tab is-active">\s*<span>Data</span>', response.text)
+    data_menu = response.text.split('aria-label="Data navigation">', 1)[1].split("</div>", 1)[0]
+    assert f'href="{path}" class="site-submenu-link is-active" aria-current="page"' in data_menu
+    assert response.text.count(f'href="{path}"') == 1
+
+
 def test_export_reconciles_csv_and_previews_no_changes(client, workspace):
     export = client.get(world_path("/export"))
     assert export.status_code == 200
