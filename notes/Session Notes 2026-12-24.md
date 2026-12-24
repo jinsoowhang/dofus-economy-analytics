@@ -133,3 +133,9 @@
   and the link carries the selected workspace for both Blair and Tal Kasha.
 - `./scripts/check.sh` passed with 546 Python tests, 9 dbt seeds, 126 dbt
   build and test checks, SQL lint, and the public-file policy check.
+- Deployed `fc7e9aa` after taking SQLite backups for both workspaces and
+  matching all 4,526 pinned Tal Kasha recipes in a read-only audit. Verified
+  the Data menu and active Backups link on the hosted app in both workspaces.
+  The public home returned 200 and signed-out Backups redirected to sign-in.
+- Jinsoo confirmed the delivery workflow. Deploy app changes, verify them on
+  the hosted VPS, and push completed project commits to `origin/main`.

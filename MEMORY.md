@@ -938,3 +938,6 @@
   Listing and sale receipts identify each listing separately. A completed
   sale points to its new sale observation, while the listing keeps its
   original observation. The older undo receipt fields remain compatible.
+
+- December 24 delivery preference: deploy completed app changes to the hosted
+  VPS, verify them there, and push project commits to `origin/main`.
