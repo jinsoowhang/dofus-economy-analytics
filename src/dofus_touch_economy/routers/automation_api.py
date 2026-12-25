@@ -1,8 +1,10 @@
 import json
 from dataclasses import asdict
+from decimal import Decimal
 from hashlib import sha256
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
@@ -36,6 +38,12 @@ from dofus_touch_economy.services.bulk_sales import (
     BulkSales,
     SaleLine,
     parse_sales_batch,
+)
+from dofus_touch_economy.services.craftable_confidence import (
+    CraftableConfidence,
+    confidence_for_items,
+    craftable_confidences,
+    recipe_confidence_inputs,
 )
 from dofus_touch_economy.services.crafting_planner import CraftingPlanner, PlannerInput, PlanStatus
 from dofus_touch_economy.services.listing_evidence import (
@@ -324,7 +332,10 @@ def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
         .limit(limit)
     )
     records = list(call.session.scalars(query))
-    costs = recipe_costs(call.session, settings.market_context, records, utc_now())
+    now = utc_now()
+    groups = recipe_confidence_inputs(call.session, records)
+    costs = recipe_costs(call.session, settings.market_context, records, now, groups=groups)
+    confidence = craftable_confidences(records, groups, now)
     return {
         "rows": [
             {
@@ -335,6 +346,7 @@ def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
                 "required_level": recipe_profession_level(row),
                 "verified_at": row.verified_at,
                 "cost_confidence": _cost_response(costs[row.crafted_item_id]),
+                **asdict(confidence[row.crafted_item.uuid]),
                 "ingredients": [
                     {"item": item.raw_name, "quantity": item.quantity} for item in row.ingredients
                 ],
@@ -342,6 +354,57 @@ def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
             for row in records
         ]
     }
+
+
+def _ranked_rows(rows, confidence: dict[UUID, CraftableConfidence]) -> list[dict]:
+    output = []
+    for row in rows:
+        data = {
+            key: str(value) if isinstance(value, Decimal) else value
+            for key, value in asdict(row).items()
+        }
+        score = confidence.get(row.item_uuid)
+        data.update(
+            asdict(score)
+            if score is not None
+            else {
+                "overall_confidence": None,
+                "band": None,
+                "tier": None,
+                "equipment_confidence": None,
+                "ingredient_confidence": None,
+                "weakest_inputs": [],
+                "missing_inputs": [],
+                "stale_inputs": [],
+                "top_recheck_gain": None,
+            }
+        )
+        output.append(data)
+    return output
+
+
+@api.get("/restock")
+def restock(access: Read, offset: Offset = 0, limit: Limit = 100):
+    call, settings = access
+    items = SalesService(call.session, settings.market_context).out_of_stock(
+        ZoneInfo("America/Los_Angeles")
+    )
+    page = items[offset : offset + limit]
+    confidence = confidence_for_items(
+        call.session, settings.market_context, [row.item_uuid for row in page if row.is_craftable]
+    )
+    return {"rows": _ranked_rows(page, confidence), "total": len(items)}
+
+
+@api.get("/rankings")
+def rankings(access: Read, offset: Offset = 0, limit: Limit = 100):
+    call, settings = access
+    items = SalesService(call.session, settings.market_context).best_sellers().items
+    page = items[offset : offset + limit]
+    confidence = confidence_for_items(
+        call.session, settings.market_context, [row.item_uuid for row in page if row.is_craftable]
+    )
+    return {"rows": _ranked_rows(page, confidence), "total": len(items)}
 
 
 def _planner(access):

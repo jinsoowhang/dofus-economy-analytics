@@ -36,6 +36,7 @@ from dofus_touch_economy.services.catalog import (
     ItemSortField,
     SortDirection,
 )
+from dofus_touch_economy.services.craftable_confidence import confidence_for_items
 from dofus_touch_economy.services.dashboard import DashboardPeriod, DashboardService
 from dofus_touch_economy.services.home import HomeService
 from dofus_touch_economy.services.insights import InsightsService
@@ -1139,6 +1140,9 @@ def _recipe_page_context(
         "active_tab": "recipes",
         "market_context": market_context,
         "recipes": result.rows,
+        "confidence_by_item": confidence_for_items(
+            session, market_context, [row.item_uuid for row in result.rows]
+        ),
         "recipe_total_count": result.total_count,
         "recipe_filtered_count": result.filtered_count,
         "recipe_page": result.page,
@@ -1437,16 +1441,17 @@ def todays_crafting_items_page(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
     default_professions = request.state.world.crafting_professions
+    choices = RecipeCatalogService(session, settings.market_context).daily_crafting_items(
+        professions=default_professions, maximum_level=DEFAULT_OPPORTUNITY_MAX_LEVEL
+    )
     return templates.TemplateResponse(
         request,
         "todays_crafting_items.html",
         context={
             "active_tab": "daily_crafting",
-            "crafting_items": RecipeCatalogService(
-                session, settings.market_context
-            ).daily_crafting_items(
-                professions=default_professions,
-                maximum_level=DEFAULT_OPPORTUNITY_MAX_LEVEL,
+            "crafting_items": choices,
+            "confidence_by_item": confidence_for_items(
+                session, settings.market_context, [choice.item.item_uuid for choice in choices]
             ),
             "crafting_professions": default_professions,
             "crafting_maximum_level": DEFAULT_OPPORTUNITY_MAX_LEVEL,
@@ -2080,15 +2085,18 @@ def out_of_stock_items_page(
     session: Annotated[Session, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
+    items = SalesService(session, settings.market_context).out_of_stock(PACIFIC_TIME)
     return templates.TemplateResponse(
         request,
         "out_of_stock_items.html",
         context={
             "active_tab": "out_of_stock",
-            "out_of_stock_items": SalesService(
+            "out_of_stock_items": items,
+            "confidence_by_item": confidence_for_items(
                 session,
                 settings.market_context,
-            ).out_of_stock(PACIFIC_TIME),
+                [row.item_uuid for row in items if row.is_craftable],
+            ),
         },
     )
 
@@ -2099,12 +2107,18 @@ def best_sellers_page(
     session: Annotated[Session, Depends(get_session)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> HTMLResponse:
+    report = SalesService(session, settings.market_context).best_sellers()
     return templates.TemplateResponse(
         request,
         "best_sellers.html",
         context={
             "active_tab": "best_sellers",
-            "report": SalesService(session, settings.market_context).best_sellers(),
+            "report": report,
+            "confidence_by_item": confidence_for_items(
+                session,
+                settings.market_context,
+                [row.item_uuid for row in report.items if row.is_craftable],
+            ),
         },
     )
 
@@ -2253,6 +2267,9 @@ def profit_opportunities_page(
         context={
             "active_tab": "profit_opportunities",
             "report": report,
+            "confidence_by_item": confidence_for_items(
+                session, settings.market_context, [row.item_uuid for row in report.items]
+            ),
             "not_currently_selling": not_currently_selling,
             "selected_professions": selected_professions,
             "maximum_profession_level": max_level,

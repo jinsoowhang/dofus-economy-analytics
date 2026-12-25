@@ -31,6 +31,8 @@ dofus_api "$base/prices?limit=100&offset=0"
 dofus_api "$base/listings?status=active"
 dofus_api "$base/listings?status=sold"
 dofus_api "$base/recipes?limit=100&offset=0"
+dofus_api "$base/restock?limit=100&offset=0"
+dofus_api "$base/rankings?limit=100&offset=0"
 dofus_api "$base/plans"
 dofus_api "$base/export" -o tal-kasha-export.zip
 ```
@@ -159,3 +161,32 @@ and protection flags. Listing and sale receipts also include `listing_uuid`.
 The selected observation is `current`. Equivalent observations retained in
 history are `recorded`. A row without an applicable observation has a null
 observation ID.
+
+## Overall craftable confidence
+
+The Tal Kasha recipe, restock, and ranking reads return `overall_confidence`,
+`band`, `tier`, `equipment_confidence`, `ingredient_confidence`, weakest,
+missing, and stale inputs, and `top_recheck_gain` per craftable. Restock and
+ranking rows follow the existing Out of Stock Items and Best Sellers orders,
+support `offset` and `limit`, and include an unpaginated `total`. Rows without
+a current recipe have no score. The same badges appear in the Tal Kasha recipe
+catalog, daily crafts, profit opportunities, restock, and best-seller tables.
+
+Overall confidence is 50% crafted-equipment price confidence and 50%
+ingredient confidence. Ingredient confidence weights each ingredient by its
+share of the known ingredient cost, using quantity times unit price. Scores
+are recomputed when read and use the existing source, corroboration, age decay,
+and 14-day stale rules. Use the current recipe's trusted price evidence first.
+A confirmed online quote can supply a low-confidence fallback for this score
+only. Game averages, Blair benchmarks, and unconfirmed contributions do not
+fill gaps. Financial calculations use the trusted price policy.
+
+Missing components contribute zero when no price evidence is available and
+any missing price caps the final score at 40. Missing and stale inputs are
+listed explicitly. The displayed whole score rounds half up. Gold is 90–100
+and Silver is 80–89, both in the `craft-ready` band. Bronze is 60–79
+(`verify`), and Grey is below 60 (`research`). A projected recheck gain
+models a fresh manual score of 95 while holding known prices constant.
+It reports the largest positive change to the displayed score and accounts
+for the missing-input cap. The gain from a missing ingredient is unknown until a unit price makes its
+cost share available.

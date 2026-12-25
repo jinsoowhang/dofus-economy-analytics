@@ -1,0 +1,19 @@
+{% macro craft_confidence(score) -%}
+  {% if score %}
+    {% set explanation -%}
+      Equipment {{ score.equipment_confidence if score.equipment_confidence is not none else "unknown" }}.
+      Ingredients {{ score.ingredient_confidence if score.ingredient_confidence is not none else "unknown" }}.
+      {% if score.missing_inputs %}Missing: {{ score.missing_inputs | map(attribute="item") | join(", ") }}.
+      {% else %}Weakest: {{ score.weakest_inputs | map(attribute="item") | join(", ") }}.{% endif %}
+      {% if score.stale_inputs %}Stale: {{ score.stale_inputs | map(attribute="item") | join(", ") }}.{% endif %}
+      {% if score.top_recheck_gain %}Top recheck: {{ score.top_recheck_gain.item }} (+{{ score.top_recheck_gain.points }} points).
+      {% elif score.missing_inputs %}Recheck gain needs missing prices.{% else %}No estimated recheck gain.{% endif %}
+    {%- endset %}
+    <details class="craft-confidence">
+      <summary class="craft-confidence-badge craft-confidence-{{ score.tier }}" title="{{ explanation | trim }}" aria-label="{{ score.tier | title }} confidence {{ score.overall_confidence }} out of 100">
+        {{ score.tier | title }} {{ score.overall_confidence }}
+      </summary>
+      <div class="craft-confidence-explanation">{{ explanation | trim }}</div>
+    </details>
+  {% endif %}
+{%- endmacro %}

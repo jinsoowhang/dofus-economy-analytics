@@ -951,3 +951,13 @@
   Query through the scoped automation API. Migration 0018 leaves existing
   listing rows and historical costs intact. Full SQLite backups include the new
   tables, while the version 1 workspace ZIP keeps its previous scope.
+
+- December 25 Tal Kasha overall craftable confidence combines the selected
+  equipment price and cost-share-weighted ingredient quote scores 50/50.
+  Missing prices cap the score at 40, and stale quotes retain their aged
+  score and stale flag. Read-time calculation reuses confidence rules.
+  The shared score feeds the scoped recipes, restock and rankings API and
+  Gold/Silver/Bronze/Grey badges on the corresponding app tables.
+  Recheck gain models a fresh manual confidence of 95 at fixed known prices.
+  Online-only evidence from eligible contributors can inform the score
+  without entering the trusted craft-cost calculation.

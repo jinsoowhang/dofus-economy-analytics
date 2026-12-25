@@ -36,3 +36,36 @@
 - Verified the HTTPS home page, sign-in redirect for Sales Operations, and
   missing-token rejection for the new listing events endpoint. Private
   verification logs live under the ignored listing-evidence report folder.
+
+## Overall craftable confidence
+
+- Implemented the [approved Tal Kasha confidence add-ons](https://duchessnikki.slack.com/archives/C0BTHDRR013).
+  The score gives equipment confidence half the weight and ingredient
+  confidence the other half, with each ingredient weighted by its quantity
+  times unit cost. It uses the existing confidence and age calculations and
+  caps missing-price scores at 40. Eligible online fallback evidence is
+  used only for research confidence.
+- The automation API returns the same score on recipes, restock, and
+  rankings, with individual components, missing/stale/weakest inputs, and
+  a projected recheck gain. Rechecks model a fresh manual score of 95,
+  holding known prices constant. An unpriced ingredient's gain is unknown
+  until its cost share can be computed.
+- Gold, Silver, Bronze, and Grey badges show whole scores on the recipe
+  catalog, daily crafts, profit opportunities, Best Sellers, and restock
+  pages. Hover or open the badge for the underlying evidence. Blair's pages
+  use their existing views without the Tal Kasha badges.
+
+### Confidence verification and deployment
+
+- Checked the weighted formula, source aging, missing caps, recheck points,
+  API agreement, and Blair isolation. Browser checks exercised the badge
+  tooltip and keyboard control at mobile width in both themes.
+- Took integrity-checked operator backups of both databases before updating
+  the app. A read-only pinned audit matched all 4,526 recipes and the deployed
+  image scored all 4,526 via a read-only SQLite connection. Existing listings,
+  prices, plans, listing evidence, and recipes matched the backups exactly.
+- Verified the public home page, the Recipes sign-in redirect, and Bearer
+  authorization on the new Restock and Rankings API endpoints. Private logs
+  are in the ignored craftable-confidence report folder.
+- The full check passed with 553 Python tests, nine synthetic seeds, 126
+  dbt build and test nodes, SQL lint, and the public-file check.

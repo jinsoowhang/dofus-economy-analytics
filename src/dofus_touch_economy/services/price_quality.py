@@ -31,15 +31,21 @@ class CraftCost:
 
 
 def recipe_costs(
-    session: Session, market: str, recipes: list[Recipe], now: datetime
+    session: Session,
+    market: str,
+    recipes: list[Recipe],
+    now: datetime,
+    *,
+    groups: dict[int, list[PriceObservation]] | None = None,
 ) -> dict[int, CraftCost]:
-    ingredient_ids = {
-        ingredient.item_id
-        for recipe in recipes
-        for ingredient in recipe.ingredients
-        if ingredient.item_id is not None
-    }
-    groups = PriceRepository(session).observations_by_item(market, ingredient_ids)
+    if groups is None:
+        ingredient_ids = {
+            ingredient.item_id
+            for recipe in recipes
+            for ingredient in recipe.ingredients
+            if ingredient.item_id is not None
+        }
+        groups = PriceRepository(session).observations_by_item(market, ingredient_ids)
     prices = {}
     for item_id, group in groups.items():
         rows = ranked_prices(group, now, include_estimates=False)

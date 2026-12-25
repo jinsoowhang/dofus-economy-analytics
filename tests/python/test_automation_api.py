@@ -508,3 +508,76 @@ def test_incomplete_listing_cost_stays_unknown_and_withdrawal_keeps_history(host
         f"{API}/listing-events", params={"listing_uuid": withdrawn["listing_uuid"]}, headers=headers
     )
     assert [row["kind"] for row in history.json()["rows"]] == ["withdrawn", "listed"]
+
+
+def test_craftable_confidence_matches_restocks_rankings_and_visible_badges(hosted, monkeypatch):
+    from datetime import UTC, datetime
+
+    from dofus_touch_economy.models import Item, PriceObservation, SaleListing
+    from dofus_touch_economy.routers import automation_api
+    from dofus_touch_economy.services import craftable_confidence
+
+    client, factory = hosted
+    now = datetime(2026, 12, 25, tzinfo=UTC)
+    monkeypatch.setattr(automation_api, "utc_now", lambda: now)
+    monkeypatch.setattr(craftable_confidence, "utc_now", lambda: now)
+    with factory() as session:
+        ring = session.scalar(select(Item).where(Item.normalized_name == "synthetic ring"))
+        active = session.scalar(
+            select(SaleListing).where(
+                SaleListing.item_id == ring.id, SaleListing.date_sold.is_(None)
+            )
+        )
+        session.delete(active)
+        session.add(
+            PriceObservation(
+                item_id=ring.id,
+                lot_quantity=1,
+                total_price=900,
+                observed_at=now,
+                market_context="Tal Kasha",
+                source="manual",
+            )
+        )
+        session.commit()
+
+    headers, _ = issue_token(client, ["read"])
+    keys = {
+        "overall_confidence",
+        "tier",
+        "band",
+        "equipment_confidence",
+        "ingredient_confidence",
+        "weakest_inputs",
+        "missing_inputs",
+        "stale_inputs",
+        "top_recheck_gain",
+    }
+    scores = []
+    for path in ("recipes", "restock", "rankings"):
+        url = f"{API}/{path}"
+        response = client.get(url, headers=headers, params={"limit": 1})
+        assert response.status_code == 200, response.text
+        rows = response.json()["rows"]
+        assert len(rows) == 1
+        scores.append({key: rows[0][key] for key in keys})
+        assert client.get(url, headers=headers, params={"offset": 1}).json()["rows"] == []
+        assert client.get(url, headers=headers, params={"world": "touch-blair"}).status_code == 403
+    assert scores[0] == scores[1] == scores[2]
+    score = scores[0]
+    assert (score["overall_confidence"], score["tier"], score["band"]) == (
+        93,
+        "gold",
+        "craft-ready",
+    )
+    assert score["equipment_confidence"] == 95 and score["ingredient_confidence"] == 91
+    assert score["top_recheck_gain"] == {"kind": "ingredient", "item": "Synthetic ore", "points": 2}
+
+    for page in ("/recipes", "/best-sellers", "/out-of-stock-items"):
+        response = client.get(f"{page}?world=dofus-tal-kasha", headers=UI_AUTH)
+        assert response.status_code == 200, response.text
+        assert 'aria-label="Gold confidence 93 out of 100"' in response.text
+        assert "Top recheck: Synthetic ore (+2 points)." in response.text
+        blair = client.get(f"{page}?world=touch-blair", headers=UI_AUTH)
+        assert blair.status_code == 200, blair.text
+        assert 'class="craft-confidence-badge' not in blair.text

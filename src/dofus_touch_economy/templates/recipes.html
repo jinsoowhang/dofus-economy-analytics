@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "fragments/craftable_confidence.html" import craft_confidence %}
 {% block title %}Recipes · Dofus Economy{% endblock %}
 {% block content %}
   <h1>Recipes</h1>
@@ -189,6 +190,7 @@
                       <span>{{ recipe.display_name }}</span>
                     </span>
                   </a>
+                  {{ craft_confidence(confidence_by_item.get(recipe.item_uuid)) }}
                 </td>
                 <td><a class="item-cell-link" href="{{ item_url }}" tabindex="-1">{{ (recipe.category or "Uncategorized") | title }}</a></td>
                 <td><a class="item-cell-link" href="{{ item_url }}" tabindex="-1">{{ recipe.profession }}</a></td>
