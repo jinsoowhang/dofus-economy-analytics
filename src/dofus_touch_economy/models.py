@@ -281,6 +281,66 @@ class SalesBulkOperation(PrivatelyOwned, Base):
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ListingCostSnapshot(PrivatelyOwned, Base):
+    """Ingredient costs per craft, shared by equivalent listings from one batch."""
+
+    __tablename__ = "listing_cost_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(Uuid, default=uuid4, unique=True, nullable=False)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ComparableAsk(PrivatelyOwned, Base):
+    """A competing equipment ask, separate from operational price observations."""
+
+    __tablename__ = "comparable_asks"
+    __table_args__ = (CheckConstraint("asking_price > 0", name="ck_comparable_ask_positive"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(Uuid, default=uuid4, unique=True, nullable=False)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), index=True, nullable=False)
+    asking_price: Mapped[int] = mapped_column(Integer, nullable=False)
+    roll_label: Mapped[str | None] = mapped_column(String(100))
+    source: Mapped[str] = mapped_column(String(40), nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ListingEvent(PrivatelyOwned, Base):
+    """Append-only history that survives withdrawal and reversal of a listing."""
+
+    __tablename__ = "listing_events"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('listed','repriced','sold','withdrawn','relisted',"
+            "'sale_reversed','listing_reversed')",
+            name="ck_listing_event_kind",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    listing_uuid: Mapped[UUID] = mapped_column(Uuid, index=True, nullable=False)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    original_listed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    approximate_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    previous_price: Mapped[int | None] = mapped_column(Integer)
+    asking_price: Mapped[int | None] = mapped_column(Integer)
+    roll_label: Mapped[str | None] = mapped_column(String(100))
+    cost_snapshot_id: Mapped[int | None] = mapped_column(ForeignKey("listing_cost_snapshots.id"))
+    comparable_ask_id: Mapped[int | None] = mapped_column(ForeignKey("comparable_asks.id"))
+
+    cost_snapshot: Mapped[ListingCostSnapshot | None] = relationship()
+    comparable_ask: Mapped[ComparableAsk | None] = relationship()
+
+
 class SaleListing(PrivatelyOwned, Base):
     __tablename__ = "sale_listings"
     __table_args__ = (

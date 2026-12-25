@@ -56,6 +56,10 @@
                     <span class="price-entry"><input aria-description="In full kamas." id="review-price-{{ sale.uuid }}" name="asking_price" inputmode="numeric" value="{{ price_value if edited_uuid == sale.uuid else '' }}" data-initial-value="" title="Enter a relist price. Press Enter or leave the field to save." required{% if edited_uuid == sale.uuid and errors %} aria-invalid="true"{% endif %}><small>kamas</small></span>
                     <noscript><button type="submit">Save price</button></noscript>
                   </form>
+                  {% if world.key == "dofus-tal-kasha" %}
+                    {% set comparable_action = "/sales/price-review/" ~ sale.uuid ~ "/price?" ~ review_query %}
+                    {% include "fragments/reprice_comparable.html" %}
+                  {% endif %}
                 </td>
                 <td class="numeric">{{ '{:,}'.format(sale.recipe_cost) if sale.recipe_cost is not none else '—' }}</td>
                 <td class="numeric">{{ '{:,}'.format(sale.profit) if sale.profit is not none else '—' }}</td>

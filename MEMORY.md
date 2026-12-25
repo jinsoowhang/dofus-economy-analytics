@@ -941,3 +941,13 @@
 
 - December 24 delivery preference: deploy completed app changes to the hosted
   VPS, verify them there, and push project commits to `origin/main`.
+
+- December 25 Tal Kasha listing evidence is private and append-only. Bulk listings
+  and single-listing reprices can record a separate comparable ask, roll, source,
+  and observed timestamp without changing ingredient price selection. New listing
+  events link to immutable per-craft cost snapshots shared by equivalent units in
+  one batch. An incomplete snapshot keeps realized profit unknown. Bulk sale
+  times default to a window, and event history survives withdrawal and undo.
+  Query through the scoped automation API. Migration 0018 leaves existing
+  listing rows and historical costs intact. Full SQLite backups include the new
+  tables, while the version 1 workspace ZIP keeps its previous scope.

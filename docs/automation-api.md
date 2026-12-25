@@ -71,7 +71,7 @@ dofus_api "$base/plans/00000000-0000-0000-0000-000000000000/status" --json \
 | --- | --- |
 | `read` | All GET endpoints above |
 | `write:prices` | Bulk prices |
-| `write:listings` | Bulk listings and listing undo |
+| `write:listings` | Bulk listings, listing undo, and listing repricing |
 | `write:sales` | Bulk sales and sale undo |
 | `write:plans` | Plan creation and status changes |
 
@@ -86,6 +86,37 @@ dofus_api "$base/plans/00000000-0000-0000-0000-000000000000/status" --json \
 Errors include a `detail` string or an array of field-validation errors.
 Confirmations and immediate undo return `rows_changed` and `audit_id`. Bulk sales
 and listing confirmations also return an `undo_id` for the latest operation.
+
+## Tal Kasha listing evidence
+
+Bulk listings accept the existing structured `lines` or a `pasted` string.
+Existing lines such as `Example Ring ×2 @ 54000` still work. A listing may add
+` | low=56000 | roll=High vitality | observed_at=2026-01-01T12:00:00Z`.
+Structured lines use `lowest_ask`, `roll_label`, `ask_observed_at` and optional
+`ask_source` (`manual` or `screenshot`). Record the lowest competing per-piece
+ask for the same roll. An unlabeled ask is flagged as roll-unknown. Supply
+`actual_ingredient_prices` as an optional object keyed by ingredient UUID with
+whole-kama purchase prices per unit. Omitted ingredients use trusted quotes.
+
+`POST /listings/{listing_uuid}/reprice` accepts `asking_price` and the same
+optional ask and roll fields, with the usual dry run and one-use confirmation.
+The original listing date stays fixed. `GET /listing-events` lists private
+history, including withdrawals and bulk reversals. Filter to one listing with
+`listing_uuid` and page with `offset` and `limit`. New bulk sales default to
+an approximate window from each listing's start to batch confirmation. Supply
+`sold_at` for a known sale time, or `sold_after` for a narrower window ending
+at `sold_at` or confirmation when the exact time is unknown.
+
+A new listing saves an immutable cost snapshot from the recipe and prevailing
+ingredient evidence. Equivalent units within one batch share the snapshot.
+`GET /listings` provides snapshot status, ingredient evidence, the comparable
+ask and its age, forward profit at that ask using current craft cost, and
+realized profit from a stored sale cost where available. Existing
+`estimated_profit_each` still uses the listing's own price. An incomplete
+snapshot has no cost or realized profit. Existing listings and past sales
+retain their previous history and are not backfilled. Database-level backups
+include the new records. Version 1 workspace export/restore has its existing
+scope and does not round-trip these new evidence records.
 
 ## Tal Kasha price confidence
 

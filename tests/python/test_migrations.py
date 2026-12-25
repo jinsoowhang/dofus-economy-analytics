@@ -66,9 +66,12 @@ def test_migrations_preserve_populated_database_and_downgrade(tmp_path: Path) ->
         "automation_audit",
         "automation_tokens",
         "crafting_plans",
+        "comparable_asks",
         "user_accounts",
         "import_batches",
         "items",
+        "listing_cost_snapshots",
+        "listing_events",
         "price_observations",
         "recipe_ingredients",
         "recipes",
@@ -126,6 +129,8 @@ def test_migrations_preserve_populated_database_and_downgrade(tmp_path: Path) ->
         assert "absent" in violet_status[2]
         assert connection.scalar(text("SELECT count(*) FROM price_observations")) == 1
         assert connection.scalar(text("SELECT count(*) FROM sale_listings")) == 1
+        for table in ("comparable_asks", "listing_cost_snapshots", "listing_events"):
+            assert connection.scalar(text(f"SELECT count(*) FROM {table}")) == 0
         assert connection.scalar(text("SELECT asking_price FROM sale_listings")) == 100
         assert connection.scalar(text("SELECT recipe_cost_at_sale FROM sale_listings")) is None
         assert (

@@ -1,6 +1,7 @@
 import re
 from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -322,3 +323,188 @@ def test_corroboration_requires_distinct_recent_sources():
     assert confidence_of(manual, [manual, duplicate, old_pack], now).confidence == 95
     assert confidence_of(manual, [manual, close_pack], now).confidence == 100
     assert confidence_of(sample("game_average", 410, 35), [manual], now).confidence == 10
+
+
+def test_listing_evidence_freezes_cost_and_preserves_comparable_history(hosted):
+    from dofus_touch_economy.models import ComparableAsk, Item, ListingEvent, PriceObservation
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read", "write:listings", "write:sales"])
+
+    def confirm(endpoint, payload):
+        url = f"{API}{endpoint}"
+        preview = client.post(url, headers=headers, json={**payload, "dry_run": True})
+        assert preview.status_code == 200, preview.text
+        applied = client.post(
+            url,
+            headers=headers,
+            json={**payload, "dry_run": False, "preview_id": preview.json()["preview_id"]},
+        )
+        assert applied.status_code == 200, applied.text
+        return applied.json()
+
+    with factory() as session:
+        ore = session.scalar(select(Item).where(Item.normalized_name == "synthetic ore"))
+        ore_uuid = str(ore.uuid)
+        ore_id = ore.id
+
+    created = confirm(
+        "/listings/bulk",
+        {
+            "lines": [
+                {
+                    "name": "Synthetic ring",
+                    "quantity": 2,
+                    "price": 1200,
+                    "lowest_ask": 1350,
+                    "roll_label": "High vitality",
+                    "actual_ingredient_prices": {ore_uuid: 109},
+                }
+            ]
+        },
+    )["rows"]
+    first, second = created
+    listing_id = first["listing_uuid"]
+    assert first["cost_snapshot"]["status"] == "actual"
+    assert first["cost_snapshot"]["unit_cost"] == "218"
+    assert first["cost_snapshot"] == second["cost_snapshot"]
+    assert first["comparable_ask"]["uuid"] == second["comparable_ask"]["uuid"]
+
+    with factory() as session:
+        session.add(
+            PriceObservation(
+                item_id=ore_id,
+                lot_quantity=1,
+                total_price=210,
+                observed_at=utc_now(),
+                market_context="Tal Kasha",
+                source="manual",
+            )
+        )
+        session.commit()
+
+    def current():
+        return next(
+            row
+            for row in client.get(f"{API}/listings", headers=headers).json()["rows"]
+            if row["uuid"] == listing_id
+        )
+
+    started = current()["listed_at"]
+    confirm(
+        f"/listings/{listing_id}/reprice",
+        {
+            "asking_price": 1250,
+            "lowest_ask": 1500,
+            "roll_label": "High vitality",
+        },
+    )
+    confirm(
+        f"/listings/{listing_id}/reprice",
+        {
+            "asking_price": 1275,
+            "lowest_ask": 1200,
+            "roll_label": "High vitality",
+            "ask_observed_at": (utc_now() - timedelta(days=1)).isoformat(),
+        },
+    )
+    active = current()
+    assert active["listed_at"] == started
+    assert active["comparable_ask"]["price"] == 1500
+    assert active["forward_profit_each"] == "1080"
+
+    sale = confirm(
+        "/sales/bulk",
+        {
+            "lines": [{"name": "Synthetic ring", "quantity": 1, "price": 1275}],
+        },
+    )
+    sold = current()
+    assert sold["status"] == "sold"
+    assert sold["sale_time_approximate"]
+    assert Decimal(sold["realized_profit_each"]) == 1057
+    assert sold["cost_snapshot"] == first["cost_snapshot"]
+    undone = client.post(f"{API}/sales/{sale['undo_id']}/undo", headers=headers, json={})
+    assert undone.status_code == 200, undone.text
+    confirm(f"/listings/{listing_id}/reprice", {"asking_price": 1510, "roll_label": "Low vitality"})
+    assert current()["comparable_ask"] is None
+
+    events = client.get(
+        f"{API}/listing-events", params={"listing_uuid": listing_id}, headers=headers
+    ).json()["rows"]
+    assert [row["kind"] for row in events] == [
+        "repriced",
+        "sale_reversed",
+        "sold",
+        "repriced",
+        "repriced",
+        "listed",
+    ]
+    assert events[2]["approximate_since"] == events[-1]["listed_at"]
+    assert events[3]["comparable_ask"]["price"] == 1200
+    assert all(row["listed_at"] == events[-1]["listed_at"] for row in events)
+    with factory(info={"owner_id": "other"}) as session:
+        assert session.scalars(select(ListingEvent)).all() == []
+        assert session.scalars(select(ComparableAsk)).all() == []
+
+
+def test_incomplete_listing_cost_stays_unknown_and_withdrawal_keeps_history(hosted):
+    from dofus_touch_economy.models import Item, PriceObservation, SaleListing
+    from dofus_touch_economy.services.sales import SalesService
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read", "write:listings", "write:sales"])
+    with factory() as session:
+        ore = session.scalar(select(Item).where(Item.normalized_name == "synthetic ore"))
+        ore_id = ore.id
+        for quote in session.scalars(
+            select(PriceObservation).where(PriceObservation.item_id == ore_id)
+        ):
+            quote.invalidated_at = utc_now()
+            quote.invalidation_reason = "Synthetic test"
+        session.commit()
+
+    command = {"pasted": "Synthetic ring ×2 @ 1500 | low=1,600"}
+    preview = client.post(
+        f"{API}/listings/bulk", headers=headers, json={**command, "dry_run": True}
+    )
+    assert preview.status_code == 200, preview.text
+    receipt = client.post(
+        f"{API}/listings/bulk",
+        headers=headers,
+        json={
+            **command,
+            "dry_run": False,
+            "preview_id": preview.json()["preview_id"],
+        },
+    )
+    assert receipt.status_code == 200, receipt.text
+    sold, withdrawn = receipt.json()["rows"]
+    assert sold["cost_snapshot"]["status"] == "incomplete"
+    assert sold["comparable_ask"]["roll_unknown"] is True
+    with factory() as session:
+        session.add(
+            PriceObservation(
+                item_id=ore_id,
+                lot_quantity=1,
+                total_price=50,
+                observed_at=utc_now(),
+                market_context="Tal Kasha",
+                source="manual",
+            )
+        )
+        session.commit()
+        service = SalesService(session, "Tal Kasha")
+        response = service.mark_sold(UUID(sold["listing_uuid"]))
+        assert response.recipe_cost is None and response.profit is None
+        service.delete(UUID(withdrawn["listing_uuid"]))
+        assert (
+            session.scalar(
+                select(SaleListing).where(SaleListing.uuid == UUID(withdrawn["listing_uuid"]))
+            )
+            is None
+        )
+    history = client.get(
+        f"{API}/listing-events", params={"listing_uuid": withdrawn["listing_uuid"]}, headers=headers
+    )
+    assert [row["kind"] for row in history.json()["rows"]] == ["withdrawn", "listed"]

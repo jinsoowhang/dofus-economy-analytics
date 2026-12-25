@@ -1373,6 +1373,19 @@ def _form_values(form, fields: tuple[str, ...]) -> dict[str, str]:
     }
 
 
+def _reprice_command(request: Request, form, values: dict[str, str]) -> SalePriceUpdate:
+    data = price_command_values(form, values)
+    if request.state.world.key == "dofus-tal-kasha":
+        data.update(
+            {
+                field: value
+                for field, value in _form_values(form, ("lowest_ask", "roll_label")).items()
+                if value.strip()
+            }
+        )
+    return SalePriceUpdate.model_validate(data)
+
+
 def _validation_messages(error: ValidationError) -> list[str]:
     return [entry["msg"] for entry in error.errors()]
 
@@ -1981,7 +1994,7 @@ async def update_price_review_listing(
     values = _form_values(form, ("asking_price",))
     service = SalesService(session, settings.market_context)
     try:
-        command = SalePriceUpdate.model_validate(price_command_values(form, values))
+        command = _reprice_command(request, form, values)
         service.update_price(listing_uuid, command)
     except ValidationError as error:
         errors, status = _validation_messages(error), 422
@@ -2507,7 +2520,7 @@ async def update_sale_price(
     service = SalesService(session, settings.market_context)
     apply_to_same_item = form.get("apply_to_same_item") == "true"
     try:
-        command = SalePriceUpdate.model_validate(price_command_values(form, values))
+        command = _reprice_command(request, form, values)
     except ValidationError as error:
         return templates.TemplateResponse(
             request,
@@ -2522,6 +2535,15 @@ async def update_sale_price(
         )
     try:
         service.update_price(listing_uuid, command, apply_to_same_item=apply_to_same_item)
+    except ValueError as error:
+        return templates.TemplateResponse(
+            request,
+            "sales.html",
+            context=_sales_context(
+                service, sort_state=sort_state, filter_state=filter_state, errors=[str(error)]
+            ),
+            status_code=422,
+        )
     except SaleListingNotFound:
         return templates.TemplateResponse(
             request,

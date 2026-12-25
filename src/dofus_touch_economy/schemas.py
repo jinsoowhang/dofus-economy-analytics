@@ -6,8 +6,16 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, PlainSerializer, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    PlainSerializer,
+    field_validator,
+    model_validator,
+)
 
+from dofus_touch_economy.models import utc_now
 from dofus_touch_economy.normalization import format_item_display_name
 
 DecimalString = Annotated[
@@ -77,23 +85,48 @@ class InvalidationCreate(BaseModel):
         return reason
 
 
-class SaleListingCreate(BaseModel):
+ListingKamas = Annotated[int, Field(gt=0, le=999_999_999_999_999)]
+
+
+class ListingEvidenceInput(BaseModel):
+    lowest_ask: ListingKamas | None = None
+    roll_label: str | None = Field(default=None, min_length=1, max_length=100)
+    ask_observed_at: AwareDatetime | None = None
+    ask_source: Literal["manual", "screenshot"] = "manual"
+
+    @field_validator("roll_label", mode="before")
+    @classmethod
+    def clean_roll_label(cls, value: object) -> object:
+        return (value.strip() or None) if isinstance(value, str) else value
+
+    @field_validator("lowest_ask", mode="before")
+    @classmethod
+    def parse_lowest_ask(cls, value: object) -> object:
+        return _parse_comma_separated_integer(value)
+
+    @model_validator(mode="after")
+    def validate_comparable(self):
+        if self.lowest_ask is None and (
+            self.ask_observed_at is not None or self.ask_source != "manual"
+        ):
+            raise ValueError("A comparable ask is required for its observation date or source.")
+        if self.ask_observed_at is not None and self.ask_observed_at > utc_now():
+            raise ValueError("A comparable ask cannot be observed in the future.")
+        return self
+
+
+class SalePriceUpdate(ListingEvidenceInput):
+    asking_price: int = Field(gt=0)
+
+    @field_validator("asking_price", mode="before")
+    @classmethod
+    def parse_asking_price(cls, value: object) -> object:
+        return _parse_comma_separated_integer(value)
+
+
+class SaleListingCreate(SalePriceUpdate):
     item_uuid: UUID
-    asking_price: int = Field(gt=0)
-
-    @field_validator("asking_price", mode="before")
-    @classmethod
-    def parse_asking_price(cls, value: object) -> object:
-        return _parse_comma_separated_integer(value)
-
-
-class SalePriceUpdate(BaseModel):
-    asking_price: int = Field(gt=0)
-
-    @field_validator("asking_price", mode="before")
-    @classmethod
-    def parse_asking_price(cls, value: object) -> object:
-        return _parse_comma_separated_integer(value)
+    actual_ingredient_prices: dict[UUID, ListingKamas] = Field(default_factory=dict, max_length=8)
 
 
 class SaleBulkAction(BaseModel):

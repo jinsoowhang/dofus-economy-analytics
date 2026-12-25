@@ -1,0 +1,11 @@
+<details>
+                      <summary>Relist with a comparable ask</summary>
+                      <form method="post" action="{{ comparable_action }}" data-preserve-scroll>
+                        <input type="hidden" name="world" value="{{ world.key }}">
+                        <input type="hidden" name="price_unit" value="kamas">
+                        <label>Relist price <input name="asking_price" inputmode="numeric" required></label>
+                        <label>Lowest comparable ask <input name="lowest_ask" inputmode="numeric"></label>
+                        <label>Roll label <input name="roll_label" maxlength="100"></label>
+                        <button type="submit">Save relist</button>
+                      </form>
+                    </details>

@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -29,6 +29,7 @@ from dofus_touch_economy.schemas import (
     SaleListingResponse,
     SalePriceUpdate,
 )
+from dofus_touch_economy.services.listing_evidence import ListingEvidence, snapshot_response
 from dofus_touch_economy.services.pricing import (
     IngredientPrice,
     PriceService,
@@ -215,6 +216,7 @@ class SalesService:
         self._market_context = market_context
         self._catalog = CatalogRepository(session)
         self._sales = SalesRepository(session)
+        self.evidence = ListingEvidence(session) if market_context == TAL_KASHA else None
 
     def item_choices(
         self,
@@ -750,6 +752,8 @@ class SalesService:
     ) -> list[SaleListing]:
         if not commands:
             return []
+        if self.evidence:
+            lock_sales_write(self._session)
         self.require_listing_capacity(len(commands))
         if not source.strip():
             raise ValueError("sale listing source must not be empty")
@@ -768,6 +772,11 @@ class SalesService:
             raise SaleItemNotFound(str(missing_item_uuids[0]))
 
         resolved_started_at = _as_utc(selling_started_at)
+        captured_at = datetime.now(UTC)
+        snapshots = {}
+        comparables = {}
+        if self.evidence:
+            recipes, prices = self.evidence.cost_inputs(set(item_ids.values()), captured_at)
         listings: list[SaleListing] = []
         for command in commands:
             item_id = item_ids[command.item_uuid]
@@ -789,10 +798,40 @@ class SalesService:
             )
             self._session.add(listing)
             listings.append(listing)
+            if self.evidence:
+                key = item_id, tuple(sorted(command.actual_ingredient_prices.items()))
+                if key not in snapshots:
+                    detail = self.evidence.breakdown(
+                        recipes.get(item_id), prices, command.actual_ingredient_prices
+                    )
+                    snapshots[key] = self.evidence.snapshot(item_id, detail, captured_at)
+                ask_key = (
+                    item_id,
+                    command.lowest_ask,
+                    command.roll_label,
+                    command.ask_observed_at,
+                    command.ask_source,
+                )
+                if ask_key not in comparables:
+                    comparables[ask_key] = self.evidence.comparable(
+                        item_id, command, captured_at, command.roll_label
+                    )
+                # Assign the durable listing identity before adding its first event.
+                listing.uuid = uuid4()
+                self.evidence.append(
+                    listing,
+                    "listed",
+                    resolved_started_at,
+                    roll=command.roll_label,
+                    snapshot=snapshots[key],
+                    comparable=comparables[ask_key],
+                )
         self._session.flush()
         return listings
 
     def duplicate(self, listing_uuid: UUID) -> SaleListingResponse:
+        if self.evidence:
+            lock_sales_write(self._session)
         self.require_listing_capacity(1)
         original = self._sales.get_by_uuid(listing_uuid)
         if original is None:
@@ -805,17 +844,39 @@ class SalesService:
             listing_source="manual",
         )
         self._session.add(duplicate)
+        if self.evidence:
+            now = duplicate.selling_started_at
+            recipes, prices = self.evidence.cost_inputs({duplicate.item_id}, now)
+            detail = self.evidence.breakdown(recipes.get(duplicate.item_id), prices, {})
+            snapshot = self.evidence.snapshot(duplicate.item_id, detail, now)
+            duplicate.uuid = uuid4()
+            self.evidence.append(duplicate, "listed", now, snapshot=snapshot)
         self._session.commit()
         return self._responses([self._sales.get_by_uuid(duplicate.uuid) or duplicate])[0]
 
     def delete(self, listing_uuid: UUID) -> SaleListingResponse:
+        if self.evidence:
+            lock_sales_write(self._session)
         listing = self._sales.get_by_uuid(listing_uuid)
         if listing is None:
             raise SaleListingNotFound(str(listing_uuid))
         response = self._responses([listing])[0]
+        self.record_lifecycle([listing], "withdrawn")
         self._session.delete(listing)
         self._session.commit()
         return response
+
+    def reprice_candidates(self, listing_uuid: UUID, apply_to_same_item: bool = False):
+        existing = self._sales.get_by_uuid(listing_uuid)
+        if existing is None:
+            raise SaleListingNotFound(str(listing_uuid))
+        if existing.date_sold is not None:
+            raise SaleListingConflict(str(listing_uuid))
+        return (
+            self._sales.active_for_item_ids({existing.item_id})
+            if apply_to_same_item
+            else [existing]
+        )
 
     def update_price(
         self,
@@ -823,37 +884,50 @@ class SalesService:
         command: SalePriceUpdate,
         *,
         apply_to_same_item: bool = False,
+        commit: bool = True,
     ) -> SaleListingResponse:
-        existing = self._sales.get_by_uuid(listing_uuid)
-        if existing is None:
-            raise SaleListingNotFound(str(listing_uuid))
-        if existing.date_sold is not None:
-            raise SaleListingConflict(str(listing_uuid))
-        listings = (
-            self._sales.active_for_item_ids({existing.item_id})
-            if apply_to_same_item
-            else [existing]
-        )
-        observed_at = datetime.now(UTC)
-        for selected in listings:
-            observation = self._new_price_observation(
-                selected.item_id,
-                command.asking_price,
-                observed_at,
+        lock_sales_write(self._session)
+        listings = self.reprice_candidates(listing_uuid, apply_to_same_item)
+        if self.evidence and apply_to_same_item and (command.lowest_ask or command.roll_label):
+            raise ValueError(
+                "Record comparable asks and rolls one listing at a time when repricing."
             )
-            if not self._sales.update_price(
-                selected.uuid,
-                command.asking_price,
-                observation.id,
-            ):
+        observed_at = datetime.now(UTC)
+        latest = self.evidence.latest([row.uuid for row in listings]) if self.evidence else {}
+        for selected in listings:
+            previous_price = selected.asking_price
+            prior = latest.get(selected.uuid)
+            observation = self._new_price_observation(
+                selected.item_id, command.asking_price, observed_at
+            )
+            if not self._sales.update_price(selected.uuid, command.asking_price, observation.id):
                 self._session.rollback()
                 raise SaleListingConflict(str(selected.uuid))
+            selected.asking_price = command.asking_price
             selected.price_observation = observation
-        self._session.commit()
-        listing = self._sales.get_by_uuid(listing_uuid)
-        if listing is None:  # pragma: no cover - protected by successful update
-            raise SaleListingNotFound(str(listing_uuid))
+            if self.evidence:
+                roll = command.roll_label or (prior.roll_label if prior else None)
+                comparable = self.evidence.comparable(selected.item_id, command, observed_at, roll)
+                self.evidence.append(
+                    selected,
+                    "repriced" if previous_price != command.asking_price else "relisted",
+                    observed_at,
+                    prior=prior,
+                    previous_price=previous_price,
+                    roll=roll,
+                    comparable=comparable,
+                )
+        if commit:
+            self._session.commit()
+        listing = next(row for row in listings if row.uuid == listing_uuid)
         return self._responses([listing])[0]
+
+    def record_lifecycle(self, listings: list[SaleListing], kind: str) -> None:
+        if self.evidence:
+            when = datetime.now(UTC)
+            latest = self.evidence.latest([row.uuid for row in listings])
+            for row in listings:
+                self.evidence.append(row, kind, when, prior=latest.get(row.uuid))
 
     def active_counts_by_item(self) -> dict[UUID, int]:
         return self._sales.active_counts_by_item()
@@ -916,15 +990,24 @@ class SalesService:
         capture_uuid: UUID | None,
         asking_prices: dict[UUID, int] | None = None,
         sale_observations: dict[UUID, PriceObservation] | None = None,
+        approximate: bool = False,
+        sold_after: datetime | None = None,
     ) -> list[SaleListing]:
         if not source.strip():
             raise ValueError("sale source must not be empty")
+        if self.evidence:
+            lock_sales_write(self._session)
         listings = self._selected_listings(listing_uuids)
         if any(listing.date_sold is not None for listing in listings):
             raise SaleListingConflict("only active listings can be marked as sold")
         resolved_sold_at = _as_utc(sold_at)
         if any(resolved_sold_at < _as_utc(listing.selling_started_at) for listing in listings):
             raise SaleListingConflict("sale timestamp is before the listing start")
+        if sold_after is not None and _as_utc(sold_after) > resolved_sold_at:
+            raise ValueError("The start of the sale window must precede the recorded sale.")
+        if self.evidence and resolved_sold_at > datetime.now(UTC):
+            raise ValueError("A sale cannot be recorded in the future.")
+        latest = self.evidence.latest([row.uuid for row in listings]) if self.evidence else {}
         selected_uuids = {listing.uuid for listing in listings}
         price_corrections = asking_prices or {}
         if unexpected_uuids := set(price_corrections) - selected_uuids:
@@ -960,9 +1043,22 @@ class SalesService:
                 raise SaleListingConflict("selected listing changed before its price was corrected")
             listing.asking_price = asking_price
             listing.price_observation = observation
+        frozen = {
+            key: snapshot_response(row.cost_snapshot)
+            if _as_utc(row.cost_snapshot.captured_at) <= resolved_sold_at
+            else None
+            for key, row in latest.items()
+            if row.cost_snapshot
+        }
         recipe_costs_at_sale = self._recipe_costs_at(
-            listings,
+            [row for row in listings if row.uuid not in frozen],
             {listing.uuid: resolved_sold_at for listing in listings},
+        )
+        recipe_costs_at_sale.update(
+            {
+                key: Decimal(cost["unit_cost"]) if cost and cost["unit_cost"] is not None else None
+                for key, cost in frozen.items()
+            }
         )
         if self._sales.mark_sold_many(
             recipe_costs_at_sale,
@@ -971,20 +1067,38 @@ class SalesService:
             sale_capture_uuid=capture_uuid,
         ) != len(listings):
             raise SaleListingConflict("selected listings changed before they were updated")
+        if self.evidence:
+            for listing in listings:
+                window_start = None
+                if approximate or sold_after is not None:
+                    listed_at = _as_utc(listing.selling_started_at)
+                    window_start = max(listed_at, _as_utc(sold_after)) if sold_after else listed_at
+                self.evidence.append(
+                    listing,
+                    "sold",
+                    resolved_sold_at,
+                    prior=latest.get(listing.uuid),
+                    approximate_since=window_start,
+                )
         self._session.flush()
         return self._selected_listings(listing_uuids)
 
     def delete_active_many(self, listing_uuids: list[UUID]) -> list[SaleListingResponse]:
+        if self.evidence:
+            lock_sales_write(self._session)
         listings = self._selected_listings(listing_uuids)
         if any(listing.date_sold is not None for listing in listings):
             raise SaleListingConflict("only active listings can be deleted in bulk")
         responses = self._responses(listings)
+        self.record_lifecycle(listings, "withdrawn")
         for listing in listings:
             self._session.delete(listing)
         self._session.commit()
         return responses
 
     def reopen(self, listing_uuid: UUID) -> SaleListingResponse:
+        if self.evidence:
+            lock_sales_write(self._session)
         self.require_listing_capacity(1)
         if not self._sales.reopen(listing_uuid):
             self._session.rollback()
@@ -992,10 +1106,11 @@ class SalesService:
             if existing is None:
                 raise SaleListingNotFound(str(listing_uuid))
             raise SaleListingConflict(str(listing_uuid))
-        self._session.commit()
         listing = self._sales.get_by_uuid(listing_uuid)
         if listing is None:  # pragma: no cover - protected by successful update
             raise SaleListingNotFound(str(listing_uuid))
+        self.record_lifecycle([listing], "relisted")
+        self._session.commit()
         return self._responses([listing])[0]
 
     def _selected_listings(self, listing_uuids: list[UUID]) -> list[SaleListing]:
@@ -1017,6 +1132,13 @@ class SalesService:
             for listing in listings
             if listing.date_sold is not None and listing.recipe_cost_at_sale is None
         ]
+        if self.evidence and sold_without_snapshot:
+            latest = self.evidence.latest([row.uuid for row in sold_without_snapshot])
+            sold_without_snapshot = [
+                row
+                for row in sold_without_snapshot
+                if row.uuid not in latest or latest[row.uuid].cost_snapshot is None
+            ]
         historical_costs = self._recipe_costs_at(
             sold_without_snapshot,
             {

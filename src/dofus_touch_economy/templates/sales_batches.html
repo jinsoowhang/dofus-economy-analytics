@@ -41,7 +41,7 @@
       <div class="recipe-table-wrap">
         <table>
           <thead><tr><th>Item</th><th>Quantity</th><th>Price each</th><th>Match</th>
-          {% if preview.kind == "list" %}<th>Cost each</th><th>Margin each</th><th>Total margin</th><th>Warnings</th>{% endif %}</tr></thead>
+          {% if preview.kind == "list" %}<th>Cost each</th><th>Asking margin each</th><th>Comparable ask</th><th>Forward profit each</th><th>Total margin</th><th>Warnings</th>{% endif %}</tr></thead>
           <tbody>
             {% for row in preview.rows %}
               <tr>
@@ -52,6 +52,8 @@
                 {% if preview.kind == "list" %}
                   <td>{{ kamas(row.unit_cost) }}</td>
                   <td>{{ kamas(row.margin) }}</td>
+                  <td>{{ kamas(row.line.lowest_ask) }}{% if row.line.lowest_ask %}<br>{{ row.line.roll_label or "Roll unknown" }}{% endif %}</td>
+                  <td>{{ kamas(row.forward_profit_each) }}</td>
                   <td>{{ kamas(row.total_margin) }}</td>
                   <td>
                     {% if row.missing %}<strong>Missing ingredient prices</strong><br>{{ row.missing | join(', ') }}{% endif %}
@@ -86,6 +88,7 @@
       </select>
       <label for="sales-paste">One item per line in full kamas, such as Item Name ×3 @ 67,000</label>
       <textarea id="sales-paste" class="bulk-price-text" name="pasted" rows="8" cols="55" maxlength="40000" required>{{ pasted }}</textarea>
+      <p>For new listings, add optional market context, such as <code>Item Name ×3 @ 67,000 | low=69,000 | roll=High vitality</code>. An optional <code>| observed_at=2026-01-01T12:00:00Z</code> records when you saw the ask. Omit it to use confirmation time.</p>
       <button type="submit">Preview batch</button>
     </form>
   </section>

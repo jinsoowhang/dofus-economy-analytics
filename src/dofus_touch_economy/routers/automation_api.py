@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -23,6 +23,7 @@ from dofus_touch_economy.price_confidence import (
 )
 from dofus_touch_economy.recipe_scope import recipe_dataset_clause
 from dofus_touch_economy.repositories.prices import PriceRepository
+from dofus_touch_economy.schemas import SalePriceUpdate
 from dofus_touch_economy.services.automation import (
     WORLD_KEY,
     AutomationCall,
@@ -30,8 +31,18 @@ from dofus_touch_economy.services.automation import (
     authenticate,
 )
 from dofus_touch_economy.services.bulk_prices import BulkPriceService, PriceChange
-from dofus_touch_economy.services.bulk_sales import BatchRequest, BulkSales, SaleLine
+from dofus_touch_economy.services.bulk_sales import (
+    BatchRequest,
+    BulkSales,
+    SaleLine,
+    parse_sales_batch,
+)
 from dofus_touch_economy.services.crafting_planner import CraftingPlanner, PlannerInput, PlanStatus
+from dofus_touch_economy.services.listing_evidence import (
+    ListingEvidence,
+    comparable_response,
+    snapshot_response,
+)
 from dofus_touch_economy.services.price_quality import latest_conflict, recipe_costs, reprice_queue
 from dofus_touch_economy.services.pricing import unit_price
 from dofus_touch_economy.services.recipes import recipe_profession_level
@@ -39,6 +50,7 @@ from dofus_touch_economy.services.sales import (
     SaleItemNotFound,
     SaleListingConflict,
     SaleListingNotFound,
+    SalesService,
 )
 from dofus_touch_economy.services.workspace_backup import WorkspaceBackupService
 from dofus_touch_economy.worlds import DEFAULT_WORLD, find_world, world_settings
@@ -199,12 +211,30 @@ def listings(
         )
     )
     costs = recipe_costs(call.session, settings.market_context, current_recipes, utc_now())
+    now = utc_now()
+    evidence = ListingEvidence(call.session)
+    latest = evidence.latest([row.uuid for row in records])
+    comparables = evidence.latest_comparables(latest)
     rows = []
     for row in records:
+        event = latest.get(row.uuid)
+        ask = comparables.get(row.uuid)
         cost = costs.get(row.item_id) if row.date_sold is None else None
         estimate = (
             unit_price(row.asking_price, row.lot_quantity) - cost.recipe_cost
             if cost is not None and cost.recipe_cost is not None and row.asking_price is not None
+            else None
+        )
+        forward = (
+            ask.asking_price - cost.recipe_cost
+            if ask and cost and cost.recipe_cost is not None
+            else None
+        )
+        realized = (
+            unit_price(row.asking_price, row.lot_quantity) - row.recipe_cost_at_sale
+            if row.date_sold
+            and row.asking_price is not None
+            and row.recipe_cost_at_sale is not None
             else None
         )
         rows.append(
@@ -222,9 +252,50 @@ def listings(
                 "status": "sold" if row.date_sold else "active",
                 "cost_confidence": _cost_response(cost),
                 "estimated_profit_each": str(estimate) if estimate is not None else None,
+                "forward_profit_each": str(forward) if forward is not None else None,
+                "realized_profit_each": str(realized) if realized is not None else None,
+                "roll_label": event.roll_label if event else None,
+                "comparable_ask": comparable_response(ask, now),
+                "cost_snapshot": snapshot_response(event.cost_snapshot if event else None),
+                "sale_time_approximate": bool(event and event.approximate_since),
+                "sold_after": as_utc(event.approximate_since)
+                if event and event.approximate_since
+                else None,
             }
         )
     return {"rows": rows}
+
+
+@api.get("/listing-events")
+def listing_events(
+    access: Read, listing_uuid: UUID | None = None, offset: Offset = 0, limit: Limit = 100
+):
+    call, _ = access
+    now = utc_now()
+    return {
+        "rows": [
+            {
+                "id": event.id,
+                "listing_uuid": event.listing_uuid,
+                "item_uuid": item_uuid,
+                "kind": event.kind,
+                "listed_at": as_utc(event.original_listed_at),
+                "occurred_at": as_utc(event.occurred_at),
+                "recorded_at": as_utc(event.recorded_at),
+                "approximate_since": as_utc(event.approximate_since)
+                if event.approximate_since
+                else None,
+                "previous_price": event.previous_price,
+                "price": event.asking_price,
+                "roll_label": event.roll_label,
+                "comparable_ask": comparable_response(event.comparable_ask, now),
+                "cost_snapshot": snapshot_response(event.cost_snapshot),
+            }
+            for event, item_uuid in ListingEvidence(call.session).events(
+                listing_uuid, offset, limit
+            )
+        ]
+    }
 
 
 def _cost_response(cost):
@@ -335,7 +406,20 @@ class PricesCommand(PreviewCommand):
 
 
 class SalesCommand(PreviewCommand):
-    lines: list[SaleLine] = Field(min_length=1, max_length=500)
+    lines: list[SaleLine] | None = Field(default=None, min_length=1, max_length=500)
+    pasted: str | None = Field(default=None, min_length=1, max_length=40_000)
+    sold_at: AwareDatetime | None = None
+    sold_after: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def one_input(self):
+        if (self.pasted is None) == (self.lines is None):
+            raise ValueError("Supply either pasted sales/listings or structured lines.")
+        return self
+
+
+class RepriceCommand(PreviewCommand, SalePriceUpdate):
+    pass
 
 
 class PlanCommand(PreviewCommand):
@@ -391,7 +475,14 @@ def bulk_prices(access: WritePrices, command: PricesCommand):
 def _bulk_sales(access, command: SalesCommand, kind: Literal["sell", "list"]):
     call, settings = access
     service = BulkSales(call.session, settings.market_context, commit=False)
-    batch = BatchRequest(kind=kind, lines=command.lines)
+    lines = (
+        parse_sales_batch(command.pasted, kind).lines
+        if command.pasted is not None
+        else command.lines
+    )
+    batch = BatchRequest(
+        kind=kind, lines=lines, sold_at=command.sold_at, sold_after=command.sold_after
+    )
     if command.dry_run:
         preview = service.preview(batch)
         data = asdict(preview)
@@ -421,6 +512,39 @@ def mark_sold(access: WriteSales, command: SalesCommand):
 @api.post("/listings/bulk")
 def create_listings(access: WriteListings, command: SalesCommand):
     return _bulk_sales(access, command, "list")
+
+
+@api.post("/listings/{listing_uuid}/reprice")
+def reprice_listing(access: WriteListings, listing_uuid: UUID, command: RepriceCommand):
+    call, settings = access
+    prior = None if command.dry_run else call.consume_preview(command.preview_id)
+    service = SalesService(call.session, settings.market_context)
+    try:
+        listing = service.reprice_candidates(listing_uuid)[0]
+    except SaleListingNotFound as error:
+        raise AutomationDenied(404, "Listing not found.") from error
+    event = ListingEvidence(call.session).latest([listing_uuid]).get(listing_uuid)
+    values = command.model_dump(mode="json", exclude={"dry_run", "preview_id"})
+    fingerprint = _plan_fingerprint(
+        [
+            listing_uuid,
+            listing.asking_price,
+            listing.price_observation_id,
+            event.id if event else None,
+            values,
+        ]
+    )
+    if command.dry_run:
+        return {
+            "listing_uuid": listing_uuid,
+            "previous_price": listing.asking_price,
+            **values,
+            "preview_id": call.finish(preview_hash=fingerprint),
+        }
+    if prior != fingerprint:
+        raise AutomationDenied(409, "The listing changed. Preview the reprice again.")
+    service.update_price(listing_uuid, command, commit=False)
+    return {"listing_uuid": listing_uuid, "rows_changed": 1, "audit_id": call.finish(1)}
 
 
 def _undo(access, operation_id: UUID, kind: str):
