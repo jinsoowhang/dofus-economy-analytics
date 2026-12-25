@@ -94,3 +94,19 @@
   Listings, prices, plans, listing evidence, and recipes matched the backups.
 - The full check passed with 553 Python tests, nine synthetic seeds, 126
   dbt build and test nodes, SQL lint, and the public-file check.
+
+## Remove the secondary relist form
+
+- Removed the "Relist with a comparable ask" disclosure from Sales Activity
+  and Price Review at the owner's request. Users continue to change the asking
+  price through the existing editable price on either page. Bulk Sales and the
+  scoped automation API still accept comparable quotes.
+- A disposable Tal Kasha fixture verified both rendered pages and saved a
+  normal price edit through each route. Both edits retained the original
+  listing start time and recorded the new prices in listing history.
+- Deployed after verified SQLite backups of both worlds. The pinned audit
+  matched all 4,526 Tal Kasha recipes, prior operational records matched the
+  backups, and the deployed templates retained standard price entry.
+  Verified HTTPS sign-in redirects on both affected pages.
+- The full check passed with 553 Python tests, nine synthetic seeds, 126
+  dbt build and test nodes, SQL lint, and the public-file check.

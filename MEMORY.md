@@ -969,3 +969,7 @@
 - December 25 Tal Kasha confidence uses tier-colored ribbon medals with the
   numeric score centered. The reusable badge also appears beside scored item
   titles and refreshes along with the item detail on price invalidation.
+
+- December 25 browser repricing uses the inline asking price on Sales Activity
+  and Price Review. The secondary comparable-ask form was removed. Bulk Sales
+  and scoped automation retain comparable quote capture.

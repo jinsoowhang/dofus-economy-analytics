@@ -247,10 +247,6 @@
                       required
                     ><small>kamas</small></span>
                   </form>
-                  {% if world.key == "dofus-tal-kasha" %}
-                    {% set comparable_action = "/sales/" ~ sale.uuid ~ "/price?" ~ sales_sort_query %}
-                    {% include "fragments/reprice_comparable.html" %}
-                  {% endif %}
                   {% if price_review %}
                     <div class="price-review-suggestion">
                       <span>
