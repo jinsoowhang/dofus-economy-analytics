@@ -961,3 +961,7 @@
   Recheck gain models a fresh manual confidence of 95 at fixed known prices.
   Online-only evidence from eligible contributors can inform the score
   without entering the trusted craft-cost calculation.
+
+- December 25 delivery preference: after every completed Dofus implementation
+  or update, post a verified handoff for Muse in Slack #dofus-touch. Include
+  the change, checks, deployment and commit where applicable, and any limits.

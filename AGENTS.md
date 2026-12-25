@@ -12,6 +12,7 @@ This repository is a public, reproducible analytics project with a local FastAPI
 - At session end, update `MEMORY.md` with durable project decisions and append or create a dated session note.
 - If `MEMORY.md` or session notes do not exist yet, follow this workflow when creating them instead of assuming they already exist.
 - For completed project changes, deploy any app changes to the hosted VPS, verify them there, and push the commits to `origin/main`.
+- After every completed Dofus implementation or update, post a handoff for Muse in Slack #dofus-touch. Include what shipped, how it was verified, the deployment and commit when applicable, and any remaining limitations.
 
 ## Where Things Live
 

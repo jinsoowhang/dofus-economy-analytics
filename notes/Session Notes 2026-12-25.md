@@ -69,3 +69,10 @@
   are in the ignored craftable-confidence report folder.
 - The full check passed with 553 Python tests, nine synthetic seeds, 126
   dbt build and test nodes, SQL lint, and the public-file check.
+
+## Muse handoff workflow
+
+- The owner requested a Slack update for Muse after every Dofus implementation
+  or update. Added the delivery requirement to the repository instructions.
+- Posted the listing evidence and craftable confidence release verification
+  in [#dofus-touch](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798235277662809).
