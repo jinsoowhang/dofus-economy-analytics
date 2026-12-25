@@ -529,17 +529,18 @@ def test_craftable_confidence_matches_restocks_rankings_and_visible_badges(hoste
             )
         )
         session.delete(active)
-        session.add(
-            PriceObservation(
-                item_id=ring.id,
-                lot_quantity=1,
-                total_price=900,
-                observed_at=now,
-                market_context="Tal Kasha",
-                source="manual",
-            )
+        manual_price = PriceObservation(
+            item_id=ring.id,
+            lot_quantity=1,
+            total_price=900,
+            observed_at=now,
+            market_context="Tal Kasha",
+            source="manual",
         )
+        session.add(manual_price)
         session.commit()
+        ring_uuid, manual_price_uuid = ring.uuid, manual_price.uuid
+        ore_uuid = session.scalar(select(Item.uuid).where(Item.normalized_name == "synthetic ore"))
 
     headers, _ = issue_token(client, ["read"])
     keys = {
@@ -581,3 +582,23 @@ def test_craftable_confidence_matches_restocks_rankings_and_visible_badges(hoste
         blair = client.get(f"{page}?world=touch-blair", headers=UI_AUTH)
         assert blair.status_code == 200, blair.text
         assert 'class="craft-confidence-badge' not in blair.text
+
+    item_url = f"/items/{ring_uuid}?world=dofus-tal-kasha"
+    detail = client.get(item_url, headers=UI_AUTH)
+    assert detail.status_code == 200, detail.text
+    assert 'id="item-craft-confidence"' in detail.text
+    assert 'aria-label="Gold confidence 93 out of 100"' in detail.text
+    assert '<span class="craft-confidence-medal" aria-hidden="true">93</span>' in detail.text
+    ore = client.get(f"/items/{ore_uuid}?world=dofus-tal-kasha", headers=UI_AUTH)
+    assert ore.status_code == 200, ore.text
+    assert 'class="craft-confidence-badge' not in ore.text
+
+    updated = client.post(
+        f"/price-observations/{manual_price_uuid}/invalidation",
+        headers={**UI_AUTH, "HX-Request": "true"},
+        data={"world": "dofus-tal-kasha", "reason": "Synthetic badge refresh"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert 'id="item-craft-confidence" hx-swap-oob="outerHTML"' in updated.text
+    assert 'aria-label="Silver confidence 89 out of 100"' in updated.text
+    assert '<span class="craft-confidence-medal" aria-hidden="true">89</span>' in updated.text

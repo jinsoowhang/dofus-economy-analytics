@@ -89,6 +89,8 @@
   {% endif %}
 </details>
 {% if include_metrics_oob %}
+  {% from "fragments/craftable_confidence.html" import item_craft_confidence %}
+  {{ item_craft_confidence(item_confidence, out_of_band=true) }}
   {% set oob = true %}
   {% include "fragments/recipe_metrics.html" %}
 {% endif %}

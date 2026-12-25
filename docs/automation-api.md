@@ -170,7 +170,8 @@ missing, and stale inputs, and `top_recheck_gain` per craftable. Restock and
 ranking rows follow the existing Out of Stock Items and Best Sellers orders,
 support `offset` and `limit`, and include an unpaginated `total`. Rows without
 a current recipe have no score. The same badges appear in the Tal Kasha recipe
-catalog, daily crafts, profit opportunities, restock, and best-seller tables.
+catalog, daily crafts, profit opportunities, restock, and best-seller tables,
+as well as beside the title on each scored item's detail page.
 
 Overall confidence is 50% crafted-equipment price confidence and 50%
 ingredient confidence. Ingredient confidence weights each ingredient by its

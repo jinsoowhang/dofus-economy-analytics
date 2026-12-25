@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "fragments/craftable_confidence.html" import item_craft_confidence %}
 {% block title %}{% if detail %}{{ detail.display_name }}{% else %}Item Not Found{% endif %} · Dofus Economy{% endblock %}
 {% block content %}
   {% if error %}
@@ -8,10 +9,13 @@
     {% if notification %}
       <p class="notification" role="status">{{ notification }}</p>
     {% endif %}
-    <h1 class="item-label">
-      {% if detail.icon_url %}<img class="item-icon item-icon-large" src="{{ detail.icon_url }}" alt="">{% endif %}
-      <span>{{ detail.display_name }}</span>
-    </h1>
+    <div class="item-detail-heading">
+      <h1 class="item-label">
+        {% if detail.icon_url %}<img class="item-icon item-icon-large" src="{{ detail.icon_url }}" alt="">{% endif %}
+        <span>{{ detail.display_name }}</span>
+      </h1>
+      {{ item_craft_confidence(item_confidence) }}
+    </div>
     <p class="page-description">Review this item's current price, sales activity, and crafting economics.</p>
     <p>
       {{ (detail.category or "Uncategorized") | title }} · Market: {{ world.server }} ·

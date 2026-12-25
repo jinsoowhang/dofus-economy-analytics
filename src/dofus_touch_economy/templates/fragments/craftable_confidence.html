@@ -10,10 +10,19 @@
       {% elif score.missing_inputs %}Recheck gain needs missing prices.{% else %}No estimated recheck gain.{% endif %}
     {%- endset %}
     <details class="craft-confidence">
-      <summary class="craft-confidence-badge craft-confidence-{{ score.tier }}" title="{{ explanation | trim }}" aria-label="{{ score.tier | title }} confidence {{ score.overall_confidence }} out of 100">
-        {{ score.tier | title }} {{ score.overall_confidence }}
+      <summary class="craft-confidence-badge craft-confidence-{{ score.tier }}" title="{{ score.tier | title }} confidence. {{ explanation | trim }}" aria-label="{{ score.tier | title }} confidence {{ score.overall_confidence }} out of 100">
+        <span class="craft-confidence-medal" aria-hidden="true">{{ score.overall_confidence }}</span>
       </summary>
-      <div class="craft-confidence-explanation">{{ explanation | trim }}</div>
+      <div class="craft-confidence-explanation">
+        <strong>{{ score.tier | title }} confidence</strong><br>
+        {{ explanation | trim }}
+      </div>
     </details>
   {% endif %}
+{%- endmacro %}
+
+{% macro item_craft_confidence(score, out_of_band=false) -%}
+  <div id="item-craft-confidence"{% if out_of_band %} hx-swap-oob="outerHTML"{% endif %}{% if not score %} hidden{% endif %}>
+    {{ craft_confidence(score) }}
+  </div>
 {%- endmacro %}

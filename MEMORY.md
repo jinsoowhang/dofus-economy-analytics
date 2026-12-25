@@ -965,3 +965,7 @@
 - December 25 delivery preference: after every completed Dofus implementation
   or update, post a verified handoff for Muse in Slack #dofus-touch. Include
   the change, checks, deployment and commit where applicable, and any limits.
+
+- December 25 Tal Kasha confidence uses tier-colored ribbon medals with the
+  numeric score centered. The reusable badge also appears beside scored item
+  titles and refreshes along with the item detail on price invalidation.

@@ -76,3 +76,21 @@
   or update. Added the delivery requirement to the repository instructions.
 - Posted the listing evidence and craftable confidence release verification
   in [#dofus-touch](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798235277662809).
+
+## Confidence medals and item detail
+
+- Replaced the confidence pill with a tier-colored ribbon medal and a centered
+  score. The medal retains the tooltip and keyboard-accessible breakdown.
+- Scored Tal Kasha items now have the same medal beside the item title. The
+  item page uses the shared score and refreshes the badge when price history
+  is invalidated without a full page reload.
+- Verified all four medal tiers and centered scores from 0 to 100 in both
+  themes at mobile width, including keyboard disclosure. The item-page test
+  checks score parity with the lists and the out-of-band update after an
+  invalidation.
+- Deployed after integrity-checked backups of both worlds. The read-only
+  recipe audit matched all 4,526 pinned recipes. The deployed image rendered
+  the shared medal for Moowolf Cloak and its public URL redirected to sign-in.
+  Listings, prices, plans, listing evidence, and recipes matched the backups.
+- The full check passed with 553 Python tests, nine synthetic seeds, 126
+  dbt build and test nodes, SQL lint, and the public-file check.

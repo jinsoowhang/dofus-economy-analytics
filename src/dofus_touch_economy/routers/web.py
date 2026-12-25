@@ -392,6 +392,7 @@ def _is_htmx(request: Request) -> bool:
 
 def _detail_context(
     detail,
+    session: Session,
     *,
     errors: list[str] | None = None,
     form_values: dict[str, str] | None = None,
@@ -412,6 +413,11 @@ def _detail_context(
         visible_price_history.append(observation)
     return {
         "detail": detail,
+        "item_confidence": (
+            confidence_for_items(session, detail.market_context, [detail.uuid]).get(detail.uuid)
+            if detail.recipe is not None and detail.recipe.is_verified is not False
+            else None
+        ),
         "error": None,
         "active_tab": "items",
         "errors": errors or [],
@@ -1397,6 +1403,7 @@ def _validation_messages(error: ValidationError) -> list[str]:
 def _mutation_response(
     request: Request,
     detail,
+    session: Session,
     *,
     status_code: int = 200,
     errors: list[str] | None = None,
@@ -1410,6 +1417,7 @@ def _mutation_response(
         template,
         context=_detail_context(
             detail,
+            session,
             errors=errors,
             form_values=form_values,
             include_metrics_oob=_is_htmx(request),
@@ -3049,7 +3057,7 @@ def item_detail(
     return templates.TemplateResponse(
         request,
         "item_detail.html",
-        context=_detail_context(detail, notification=notification),
+        context=_detail_context(detail, session, notification=notification),
     )
 
 
@@ -3107,6 +3115,7 @@ async def update_item_current_price(
             "item_detail.html",
             context=_detail_context(
                 detail,
+                session,
                 errors=_validation_messages(error),
                 form_values=values,
             ),
@@ -3156,6 +3165,7 @@ async def update_recipe_ingredient_price(
             "item_detail.html",
             context=_detail_context(
                 detail,
+                session,
                 recipe_errors=["Recipe ingredient not found."],
             ),
             status_code=404,
@@ -3171,6 +3181,7 @@ async def update_recipe_ingredient_price(
             "item_detail.html",
             context=_detail_context(
                 detail,
+                session,
                 recipe_errors=_validation_messages(error),
                 recipe_form_values={
                     "ingredient_uuid": str(ingredient_uuid),
@@ -3220,6 +3231,7 @@ async def record_price(
         return _mutation_response(
             request,
             detail,
+            session,
             status_code=422,
             errors=_validation_messages(error),
             form_values=values,
@@ -3257,6 +3269,7 @@ async def invalidate_price(
         return _mutation_response(
             request,
             detail,
+            session,
             status_code=422,
             errors=_validation_messages(error),
         )
@@ -3266,10 +3279,12 @@ async def invalidate_price(
         return _mutation_response(
             request,
             detail,
+            session,
             status_code=409,
             errors=["Observation has already been invalidated."],
         )
     return _mutation_response(
         request,
         CatalogService(session, settings.market_context).detail(item_uuid),
+        session,
     )
