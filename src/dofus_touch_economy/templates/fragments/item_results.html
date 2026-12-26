@@ -5,6 +5,29 @@
     </ul>
   </div>
 {% endif %}
+<section class="home-snapshot" aria-label="Price coverage for matching items">
+  <div>
+    <span>Matching Items</span>
+    <strong>{{ '{:,}'.format(item_filtered_count) }}</strong>
+    <small>Across all pages</small>
+  </div>
+  <div>
+    <span>Priced Items</span>
+    <strong>{{ '{:,}'.format(item_priced_count) }}</strong>
+    {% if item_filtered_count %}
+      <small>{{ '{:.1%}'.format(item_priced_count / item_filtered_count) }} of matches</small>
+    {% endif %}
+  </div>
+  <div>
+    <span>Unpriced Items</span>
+    <strong>{{ '{:,}'.format(item_filtered_count - item_priced_count) }}</strong>
+  </div>
+  <div>
+    <span>Stale Prices</span>
+    <strong>{{ '{:,}'.format(item_stale_price_count) }}</strong>
+    <small>Included in priced items</small>
+  </div>
+</section>
 {% if items %}
   <details class="collapsible-section" open>
     <summary>

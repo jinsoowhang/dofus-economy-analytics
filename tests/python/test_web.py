@@ -2342,6 +2342,79 @@ def test_blank_item_catalog_is_paginated(client, session_factory) -> None:
     assert second_page.text.count('class="item-row"') == 5
     assert "101–105 of 105 shown" in second_page.text
     assert "Paged Item 100" in second_page.text
+    for page in (first_page, second_page):
+        assert "<span>Matching Items</span>\n    <strong>105</strong>" in page.text
+        assert "<span>Unpriced Items</span>\n    <strong>105</strong>" in page.text
+
+
+def test_item_search_kpis_follow_filters_and_use_displayed_prices(client, session_factory):
+    now = datetime.now(UTC)
+    with session_factory() as session:
+        items = [
+            Item(
+                display_name=name,
+                normalized_name=name.lower(),
+                category=category,
+                identity_category=category.lower(),
+                touch_catalog_status=status,
+            )
+            for name, category, status in [
+                ("Fresh Ore", "Ore", None),
+                ("Stale Ore", "Ore", None),
+                ("Estimated Ore", "Ore", None),
+                ("Invalidated Ore", "Ore", None),
+                ("Other Market Ore", "Ore", None),
+                ("Priced Ring", "Ring", None),
+                ("Excluded Ore", "Ore", "excluded"),
+            ]
+        ]
+        session.add_all(items)
+        session.flush()
+        for index, market, age, source, invalidated in [
+            (0, "Dodge", 0, "manual", False),
+            (0, "Dodge", 1, "manual", False),
+            (1, "Dodge", 30, "manual", False),
+            (2, "Dodge", 0, "game_average", False),
+            (3, "Dodge", 0, "manual", True),
+            (4, "Tal Kasha", 0, "manual", False),
+            (5, "Dodge", 0, "manual", False),
+            (6, "Dodge", 0, "manual", False),
+        ]:
+            session.add(
+                PriceObservation(
+                    item_id=items[index].id,
+                    market_context=market,
+                    lot_quantity=1,
+                    total_price=100,
+                    observed_at=now - timedelta(days=age),
+                    source=source,
+                    invalidated_at=now if invalidated else None,
+                    invalidation_reason="Test invalidation" if invalidated else None,
+                )
+            )
+        session.commit()
+
+    response = client.get("/items")
+    assert response.status_code == 200
+    assert "<span>Matching Items</span>\n    <strong>6</strong>" in response.text
+    assert "<span>Priced Items</span>\n    <strong>3</strong>" in response.text
+
+    filtered = client.get("/items?category=ore", headers={"HX-Request": "true"})
+    assert filtered.status_code == 200
+    for label, count in [
+        ("Matching Items", 5),
+        ("Priced Items", 2),
+        ("Unpriced Items", 3),
+        ("Stale Prices", 1),
+    ]:
+        assert f"<span>{label}</span>\n    <strong>{count}</strong>" in filtered.text
+    assert "40.0% of matches" in filtered.text
+    assert "Priced Ring" not in filtered.text
+
+    empty = client.get("/items?q=unmatched", headers={"HX-Request": "true"})
+    assert empty.status_code == 200
+    assert "<span>Matching Items</span>\n    <strong>0</strong>" in empty.text
+    assert "% of matches" not in empty.text
 
 
 def test_search_field_reduces_catalog_table(client, session_factory, catalog_item) -> None:

@@ -45,6 +45,7 @@ from dofus_touch_economy.services.pricing import (
     ObservationConflict,
     ObservationNotFound,
     PriceService,
+    price_freshness,
 )
 from dofus_touch_economy.services.recipes import (
     RecipeCalculatorChoice,
@@ -456,6 +457,9 @@ def _search_context(
         sort_direction=sort_direction,
         category=category_filters,
     )
+    prices = [item.current_price for item in matching_items if item.current_price is not None]
+    as_of = datetime.now(UTC)
+    stale_price_count = sum(price_freshness(price, as_of)[1] == "Stale price" for price in prices)
     suggestions = (
         catalog.suggest(query, limit=5, category=category_filters)
         if query.strip() and not matching_items
@@ -498,6 +502,8 @@ def _search_context(
         "category_choices": category_choices,
         "items": items,
         "item_filtered_count": len(matching_items),
+        "item_priced_count": len(prices),
+        "item_stale_price_count": stale_price_count,
         "item_page": resolved_page,
         "item_page_count": page_count,
         "item_page_start": 0 if not matching_items else page_start + 1,

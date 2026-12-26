@@ -2245,7 +2245,7 @@ th.numeric .client-sort-header {
   margin-block-end: 1.5rem;
 }
 
-.home-snapshot > a {
+.home-snapshot > :is(a, div) {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0.7rem;
@@ -2660,7 +2660,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 4%, var(--surface)
 .home-heading .page-description { color: #cad9ce; margin: 0; font-size: .9rem; }
 .home-heading > a { color: #fbf7e8; border-color: #9eb7a5; background: #204e3f; font-weight: 500; font-size: .8rem; }
 .home-snapshot { gap: 1rem; }
-.home-snapshot > a { padding: 1.2rem; border-radius: .85rem; border-top: 2px solid var(--border); }
+.home-snapshot > :is(a, div) { padding: 1.2rem; border-radius: .85rem; border-top: 2px solid var(--border); }
 .home-snapshot > a:hover { border-color: var(--accent); }
 .home-snapshot span { font-size: .75rem; }
 .home-snapshot strong { font-family: Georgia, "Times New Roman", serif; font-size: 2.4rem; font-weight: 400; line-height: 1.3; }
@@ -2709,7 +2709,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--accent) 4%, var(--surface)
   .home-heading { padding: 1.5rem; gap: 1.2rem; }
   .home-heading h1 { font-size: 2rem; }
   .home-snapshot { gap: .65rem; }
-  .home-snapshot > a { padding: .9rem; }
+  .home-snapshot > :is(a, div) { padding: .9rem; }
   .home-snapshot span, .home-snapshot small { font-size: .7rem; }
   .home-snapshot strong { font-size: 2rem; }
   .home-panel, .collapsible-section, .search-form, .add-item-form, .dashboard-panel, .dashboard-kpis article, .dashboard-chart-grid > figure { padding: 1rem; }

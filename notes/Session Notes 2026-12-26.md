@@ -25,3 +25,21 @@
   HTTP 401 without a Bearer token.
 - The full project check passed with 555 Python tests, nine synthetic seeds,
   126 dbt build and test nodes, SQL lint, and the public-file check.
+
+## Item Search price coverage
+
+- Added four Home-style cards for matching items, priced items and coverage
+  percentage, unpriced items, and stale prices. The cards update with the
+  existing live search and count all matches before pagination. Each world
+  uses the same eligible prices and freshness rules as the rest of the app.
+- Chromium checks covered both themes at desktop, 390 px, and 320 px widths,
+  including live search updates and card layout. Tests cover paged totals,
+  category filters, empty results, and exclusion of invalidated, estimated,
+  and other-market prices.
+- Deployed to the VPS after checked backups of both worlds. The deployed
+  image rendered the correct isolated counts and filtered fragments in both
+  worlds. The public Item Search URLs redirected to Google sign-in.
+  The pinned audit matched all 4,526 recipes and production records matched
+  the backups.
+- The full project check passed with 556 Python tests, nine synthetic seeds,
+  126 dbt build and test nodes, SQL lint, and the public-file check.

@@ -980,3 +980,8 @@
   matches, and requires an item UUID for ambiguous names. The one-use preview
   binds selected listings, previous prices, and lifecycle evidence. Confirm
   applies the previewed matches and audit receipt in one transaction.
+
+- December 26 Item Search shows Home-style cards for matching, priced,
+  unpriced, and stale items in both worlds. Counts use the same selected
+  prices as the table and cover all pages of the current filters. Stale
+  prices are included in the priced count and use the shared freshness rules.
