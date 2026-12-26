@@ -985,3 +985,9 @@
   unpriced, and stale items in both worlds. Counts use the same selected
   prices as the table and cover all pages of the current filters. Stale
   prices are included in the priced count and use the shared freshness rules.
+
+- December 26 the owner approved public price research for Tal Kasha only.
+  Keep any existing website price. New dated public references use the
+  low-confidence `online` source and carry the source URL and date. Match by
+  Ankama ID and market. Online estimates stay outside trusted costs and
+  Item Search coverage until an eligible price is observed.

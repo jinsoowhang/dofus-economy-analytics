@@ -43,3 +43,18 @@
   the backups.
 - The full project check passed with 556 Python tests, nine synthetic seeds,
   126 dbt build and test nodes, SQL lint, and the public-file check.
+
+## Tal Kasha online price research
+
+- Checked 39 unpriced ingredients from Price Priorities against FusMarket
+  by Ankama ID and server. Two published unit prices passed the existing
+  14-day freshness threshold. Recorded only those as low-confidence online
+  estimates with their source URLs and observation dates. Stored unit quotes
+  as normalized prices because the source did not specify listing lot sizes.
+- Took and verified a Tal Kasha SQLite backup. The write transaction rechecked
+  for any existing website observation before appending. A post-write
+  comparison verified both additions and preservation of prior prices,
+  listings, events, and plans. The estimates do not enter trusted craft
+  costs or Item Search coverage. Blair was outside the operation.
+- No application code changed. Verification focused on the live inserts
+  and price selection. Private evidence is in the ignored report directory.
