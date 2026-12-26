@@ -33,6 +33,7 @@ from dofus_touch_economy.services.automation import (
     authenticate,
 )
 from dofus_touch_economy.services.bulk_prices import BulkPriceService, PriceChange
+from dofus_touch_economy.services.bulk_reprice import preview_reprices
 from dofus_touch_economy.services.bulk_sales import (
     BatchRequest,
     BulkSales,
@@ -468,17 +469,20 @@ class PricesCommand(PreviewCommand):
         return self
 
 
-class SalesCommand(PreviewCommand):
+class ListingBatchCommand(PreviewCommand):
     lines: list[SaleLine] | None = Field(default=None, min_length=1, max_length=500)
     pasted: str | None = Field(default=None, min_length=1, max_length=40_000)
-    sold_at: AwareDatetime | None = None
-    sold_after: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def one_input(self):
         if (self.pasted is None) == (self.lines is None):
             raise ValueError("Supply either pasted sales/listings or structured lines.")
         return self
+
+
+class SalesCommand(ListingBatchCommand):
+    sold_at: AwareDatetime | None = None
+    sold_after: AwareDatetime | None = None
 
 
 class RepriceCommand(PreviewCommand, SalePriceUpdate):
@@ -575,6 +579,30 @@ def mark_sold(access: WriteSales, command: SalesCommand):
 @api.post("/listings/bulk")
 def create_listings(access: WriteListings, command: SalesCommand):
     return _bulk_sales(access, command, "list")
+
+
+@api.post("/listings/reprice/bulk")
+def bulk_reprice(access: WriteListings, command: ListingBatchCommand):
+    call, settings = access
+    prior = None if command.dry_run else call.consume_preview(command.preview_id)
+    lines = (
+        parse_sales_batch(command.pasted, "list").lines
+        if command.pasted is not None
+        else command.lines
+    )
+    preview = preview_reprices(call.session, lines)
+    if command.dry_run:
+        receipt = call.finish(preview_hash=preview.fingerprint if preview.changes else None)
+        return {
+            "rows": preview.rows,
+            "can_apply": bool(preview.changes),
+            "preview_id": receipt if preview.changes else None,
+        }
+    if prior != preview.fingerprint or not preview.changes:
+        raise AutomationDenied(409, "The listings changed. Preview the bulk reprice again.")
+    SalesService(call.session, settings.market_context).reprice_selected(preview.changes)
+    changed = len(preview.changes)
+    return {"rows": preview.rows, "rows_changed": changed, "audit_id": call.finish(changed)}
 
 
 @api.post("/listings/{listing_uuid}/reprice")

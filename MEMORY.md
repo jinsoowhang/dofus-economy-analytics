@@ -973,3 +973,10 @@
 - December 25 browser repricing uses the inline asking price on Sales Activity
   and Price Review. The secondary comparable-ask form was removed. Bulk Sales
   and scoped automation retain comparable quote capture.
+
+- December 26 Tal Kasha automation bulk repricing shares the listing paste
+  format and the single-listing price and history write path. It reserves
+  active single-piece listings oldest first, caps each line at the available
+  matches, and requires an item UUID for ambiguous names. The one-use preview
+  binds selected listings, previous prices, and lifecycle evidence. Confirm
+  applies the previewed matches and audit receipt in one transaction.

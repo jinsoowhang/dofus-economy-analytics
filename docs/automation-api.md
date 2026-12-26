@@ -102,8 +102,27 @@ whole-kama purchase prices per unit. Omitted ingredients use trusted quotes.
 
 `POST /listings/{listing_uuid}/reprice` accepts `asking_price` and the same
 optional ask and roll fields, with the usual dry run and one-use confirmation.
-The original listing date stays fixed. `GET /listing-events` lists private
-history, including withdrawals and bulk reversals. Filter to one listing with
+Use `POST /listings/reprice/bulk` under the `write:listings` scope to reprice
+multiple active single-piece listings in Tal Kasha:
+
+```sh
+dofus_api "$base/listings/reprice/bulk" --json \
+  '{"dry_run":true,"pasted":"Example Ring ×2 @ 54000 | low=56000 | roll=High vitality"}'
+```
+
+Use the same paste or structured `lines` as bulk listing, including the optional
+comparable ask and roll fields. Actual ingredient prices belong to listing
+creation. Each line reserves up to its requested quantity in input order,
+oldest listing first. The preview shows listing UUIDs, previous prices, and
+shortfalls. If multiple active item identities share the name, use a structured
+line with `item_uuid`. Confirm the same input with `dry_run: false` and the
+returned `preview_id` to apply the displayed matches together. If the preview
+changes before confirmation, the endpoint returns HTTP 409 and requires a new
+dry run. Confirmation returns `rows_changed` and `audit_id`.
+
+Both reprice endpoints preserve the original listing date and append price
+history. `GET /listing-events` lists private history, including withdrawals and
+bulk reversals. Filter to one listing with
 `listing_uuid` and page with `offset` and `limit`. New bulk sales default to
 an approximate window from each listing's start to batch confirmation. Supply
 `sold_at` for a known sale time, or `sold_after` for a narrower window ending

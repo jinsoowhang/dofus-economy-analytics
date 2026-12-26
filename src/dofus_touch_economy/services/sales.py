@@ -892,9 +892,17 @@ class SalesService:
             raise ValueError(
                 "Record comparable asks and rolls one listing at a time when repricing."
             )
+        self.reprice_selected([(listing, command) for listing in listings])
+        if commit:
+            self._session.commit()
+        listing = next(row for row in listings if row.uuid == listing_uuid)
+        return self._responses([listing])[0]
+
+    def reprice_selected(self, changes: list[tuple[SaleListing, SalePriceUpdate]]) -> None:
+        """Apply selected reprices in the caller's locked write transaction."""
         observed_at = datetime.now(UTC)
-        latest = self.evidence.latest([row.uuid for row in listings]) if self.evidence else {}
-        for selected in listings:
+        latest = self.evidence.latest([row.uuid for row, _ in changes]) if self.evidence else {}
+        for selected, command in changes:
             previous_price = selected.asking_price
             prior = latest.get(selected.uuid)
             observation = self._new_price_observation(
@@ -917,10 +925,6 @@ class SalesService:
                     roll=roll,
                     comparable=comparable,
                 )
-        if commit:
-            self._session.commit()
-        listing = next(row for row in listings if row.uuid == listing_uuid)
-        return self._responses([listing])[0]
 
     def record_lifecycle(self, listings: list[SaleListing], kind: str) -> None:
         if self.evidence:

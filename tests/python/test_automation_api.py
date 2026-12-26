@@ -510,6 +510,137 @@ def test_incomplete_listing_cost_stays_unknown_and_withdrawal_keeps_history(host
     assert [row["kind"] for row in history.json()["rows"]] == ["withdrawn", "listed"]
 
 
+def test_bulk_reprice_reserves_oldest_listings_and_preserves_history(hosted):
+    from dofus_touch_economy.models import SaleListing
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read", "write:listings"])
+    url = f"{API}/listings/reprice/bulk"
+    with factory() as session:
+        original = session.scalar(select(SaleListing).where(SaleListing.date_sold.is_(None)))
+        newer = SaleListing(
+            item_id=original.item_id,
+            lot_quantity=1,
+            asking_price=850,
+            selling_started_at=original.selling_started_at + timedelta(days=1),
+        )
+        session.add(newer)
+        session.flush()
+        oldest_id, newer_id = str(original.uuid), str(newer.uuid)
+        session.commit()
+
+    def listings():
+        response = client.get(f"{API}/listings", headers=headers)
+        return {row["uuid"]: row for row in response.json()["rows"]}
+
+    before = listings()
+    command = {
+        "pasted": (
+            "Synthetic Ring ×1 @ 1,200 | low=1,300 | roll=High vitality\n"
+            "Synthetic ring ×2 @ 1,100\n"
+            "Unknown ring ×1 @ 900"
+        )
+    }
+    dry_run = {**command, "dry_run": True}
+    assert client.post(f"{url}?world=touch-blair", headers=headers, json=dry_run).status_code == 403
+    read_only, _ = issue_token(client, ["read"])
+    assert client.post(url, headers=read_only, json=dry_run).status_code == 403
+    preview = client.post(url, headers=headers, json=dry_run)
+    assert preview.status_code == 200, preview.text
+    first, partial, missing = preview.json()["rows"]
+    assert (first["status"], first["available"], first["matched_count"]) == ("Matched", 2, 1)
+    assert first["matching"][0]["listing_uuid"] == oldest_id
+    assert (partial["status"], partial["available"], partial["matched_count"]) == (
+        "Quantity exceeds active",
+        1,
+        1,
+    )
+    assert partial["matching"][0]["listing_uuid"] == newer_id
+    assert missing["status"] == "Not found"
+    assert listings() == before
+
+    confirm = {**command, "dry_run": False, "preview_id": preview.json()["preview_id"]}
+    assert (
+        client.post(url, headers=headers, json={**confirm, "preview_id": None}).status_code == 409
+    )
+    result = client.post(url, headers=headers, json=confirm)
+    assert result.status_code == 200, result.text
+    assert result.json()["rows_changed"] == 2 and result.json()["audit_id"]
+    assert client.post(url, headers=headers, json=confirm).status_code == 409
+
+    after = listings()
+    assert set(after) == set(before)
+    assert after[oldest_id]["price"] == "1200"
+    assert after[newer_id]["price"] == "1100"
+    assert after[oldest_id]["roll_label"] == "High vitality"
+    assert after[oldest_id]["comparable_ask"]["price"] == 1300
+    for listing_id, listing in after.items():
+        assert listing["listed_at"] == before[listing_id]["listed_at"]
+        if listing["status"] == "sold":
+            assert listing == before[listing_id]
+    history = client.get(
+        f"{API}/listing-events", params={"listing_uuid": oldest_id}, headers=headers
+    ).json()["rows"]
+    assert [event["kind"] for event in history] == ["repriced"]
+    assert history[0]["previous_price"] == 800
+    with factory(info={"owner_id": "other"}) as session:
+        assert [row.asking_price for row in session.scalars(select(SaleListing))] == [9000]
+
+
+def test_bulk_reprice_rejects_ambiguous_names_and_stale_receipts(hosted):
+    from dofus_touch_economy.models import Item, SaleListing
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["write:listings"])
+    url = f"{API}/listings/reprice/bulk"
+    with factory() as session:
+        original = session.scalar(select(SaleListing).where(SaleListing.date_sold.is_(None)))
+        variant = Item(
+            display_name=original.item.display_name,
+            normalized_name=original.item.normalized_name,
+            identity_category="variant",
+        )
+        session.add(
+            SaleListing(
+                item=variant, lot_quantity=1, asking_price=950, selling_started_at=utc_now()
+            )
+        )
+        item_id, listing_id = str(original.item.uuid), original.uuid
+        session.commit()
+
+    line = {"name": "Synthetic ring", "quantity": 1, "price": 1100}
+    preview = client.post(url, headers=headers, json={"lines": [line], "dry_run": True})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rows"][0]["status"] == "Ambiguous name"
+    assert preview.json()["preview_id"] is None
+
+    command = {"lines": [{**line, "item_uuid": item_id}]}
+    preview = client.post(url, headers=headers, json={**command, "dry_run": True})
+    assert preview.json()["rows"][0]["matching"][0]["listing_uuid"] == str(listing_id)
+    reprice_url = f"{API}/listings/{listing_id}/reprice"
+    single = {"asking_price": 800}
+    # A same-price relist still changes the event and invalidates the bulk preview.
+    single_preview = client.post(reprice_url, headers=headers, json={**single, "dry_run": True})
+    single_result = client.post(
+        reprice_url,
+        headers=headers,
+        json={**single, "dry_run": False, "preview_id": single_preview.json()["preview_id"]},
+    )
+    assert single_result.status_code == 200, single_result.text
+    stale = client.post(
+        url,
+        headers=headers,
+        json={**command, "dry_run": False, "preview_id": preview.json()["preview_id"]},
+    )
+    assert stale.status_code == 409, stale.text
+    with factory() as session:
+        assert list(session.scalars(select(SaleListing.asking_price).order_by(SaleListing.id))) == [
+            800,
+            700,
+            950,
+        ]
+
+
 def test_craftable_confidence_matches_restocks_rankings_and_visible_badges(hosted, monkeypatch):
     from datetime import UTC, datetime
 

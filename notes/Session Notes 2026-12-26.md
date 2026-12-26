@@ -1,0 +1,27 @@
+# Session Notes — 2026-12-26
+
+## Tal Kasha bulk repricing
+
+- Implemented [Muse's approved spec](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798317577488669)
+  at `POST /api/automation/v1/listings/reprice/bulk` under `write:listings`.
+  It uses the bulk listing paste syntax and optional comparable ask and roll
+  fields. Structured lines can specify the item UUID when names overlap.
+- The preview allocates active single-piece listings oldest first, reports
+  missing and ambiguous names or quantity shortfalls, and reserves each
+  listing once. Confirm uses a one-use preview receipt, rechecks the matches,
+  and writes the batch and audit together. The existing listing start date and
+  cost snapshot stay attached while new price observations and events record
+  the changes.
+
+## Verification and deployment
+
+- Deployed the app on the hosted VPS after integrity-checked backups of both
+  SQLite databases. The pinned recipe audit matched all 4,526 Tal Kasha recipes.
+  Prior listings, prices, plans, listing evidence, and recipes matched the
+  backups in both worlds.
+- An isolated HTTP check on the deployed image verified oldest-first preview and
+  confirmation, comparable ask and roll capture, listing date preservation,
+  replay rejection, and Blair isolation. The public HTTPS route returned
+  HTTP 401 without a Bearer token.
+- The full project check passed with 555 Python tests, nine synthetic seeds,
+  126 dbt build and test nodes, SQL lint, and the public-file check.
