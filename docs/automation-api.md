@@ -83,7 +83,7 @@ dofus_api "$base/plans/00000000-0000-0000-0000-000000000000/status" --json \
 | 403 | Wrong scope or workspace, or account approval required |
 | 409 | Missing, used, or stale preview, or an undo conflict |
 | 422 | Invalid data |
-| 429 | 60 requests per token in one minute. Retry after the `Retry-After` interval. |
+| 429 | 240 reads and 60 writes per token in one minute, counted separately. Retry after the `Retry-After` interval. |
 
 Errors include a `detail` string or an array of field-validation errors.
 Confirmations and immediate undo return `rows_changed` and `audit_id`. Bulk sales
@@ -210,6 +210,10 @@ models a fresh manual score of 95 while holding known prices constant.
 It reports the largest positive change to the displayed score and accounts
 for the missing-input cap. The gain from a missing ingredient is unknown until a unit price makes its
 cost share available.
+
+Filter recipes and prices with `?search=Item Name` and listings with
+`?item=Item Name`. The filters match case-insensitive name fragments before
+pagination. Recipes put exact matches first.
 
 Use `POST /listings/withdraw/bulk` with `write:listings` to withdraw active
 single-piece listings. Send `{"pasted":"Item Name ×2 @ 12,000","dry_run":true}`.

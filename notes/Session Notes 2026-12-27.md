@@ -15,3 +15,13 @@
   comparison saw a concurrent production sale. Confirmed the sold event and
   retried from fresh integrity-checked backups. Both databases passed the
   final checks, and the pinned recipe audit matched all 4,526 recipes.
+
+## Automation search and read limits
+
+- Added normalized literal name filters before pagination on recipes, prices,
+  and listings. Recipes put exact matches first. The per-token rate limits
+  are 240 reads and 60 writes per minute, counted separately.
+- Ran the 12 automation tests and scoped Python lint and formatting checks.
+  The full repository check ran for the preceding withdrawal change. Verified
+  production reads and synthetic quota behavior on the deployed image, with
+  integrity checks on both VPS databases and a clean pinned recipe audit.

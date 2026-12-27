@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from dofus_touch_economy.catalog_scope import active_catalog_item_clause
@@ -116,6 +116,7 @@ WriteListings = Annotated[tuple, authorize("write:listings")]
 WritePlans = Annotated[tuple, authorize("write:plans")]
 Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0)]
+ItemSearch = Annotated[str | None, Query(min_length=1, max_length=250)]
 
 
 def _price_row(row: PriceObservation, group: list[PriceObservation], now):
@@ -131,10 +132,18 @@ def _price_row(row: PriceObservation, group: list[PriceObservation], now):
 
 
 @api.get("/prices")
-def prices(access: Read, offset: Offset = 0, limit: Limit = 100):
+def prices(access: Read, offset: Offset = 0, limit: Limit = 100, search: ItemSearch = None):
     call, settings = access
     now = utc_now()
-    groups = PriceRepository(call.session).observations_by_item(settings.market_context)
+    item_ids = None
+    if search is not None:
+        name = normalize_item_name(search)
+        item_ids = set(
+            call.session.scalars(
+                select(Item.id).where(Item.normalized_name.contains(name, autoescape=True))
+            )
+        )
+    groups = PriceRepository(call.session).observations_by_item(settings.market_context, item_ids)
     rows = []
     for item_id in sorted(groups)[offset : offset + limit]:
         group = groups[item_id]
@@ -201,9 +210,14 @@ def listings(
     status: Literal["all", "active", "sold"] = "all",
     offset: Offset = 0,
     limit: Limit = 100,
+    item: ItemSearch = None,
 ):
     call, settings = access
     query = select(SaleListing).options(joinedload(SaleListing.item)).order_by(SaleListing.id)
+    if item is not None:
+        query = query.join(SaleListing.item).where(
+            Item.normalized_name.contains(normalize_item_name(item), autoescape=True)
+        )
     if status != "all":
         query = query.where(
             SaleListing.date_sold.is_(None)
@@ -318,7 +332,7 @@ def _cost_response(cost):
 
 
 @api.get("/recipes")
-def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
+def recipes(access: Read, offset: Offset = 0, limit: Limit = 100, search: ItemSearch = None):
     call, settings = access
     query = (
         select(Recipe)
@@ -329,11 +343,13 @@ def recipes(access: Read, offset: Offset = 0, limit: Limit = 100):
             joinedload(Recipe.source_record),
             selectinload(Recipe.ingredients),
         )
-        .order_by(Recipe.id)
-        .offset(offset)
-        .limit(limit)
     )
-    records = list(call.session.scalars(query))
+    if search is not None:
+        name = normalize_item_name(search)
+        query = query.where(Item.normalized_name.contains(name, autoescape=True)).order_by(
+            case((Item.normalized_name == name, 0), else_=1)
+        )
+    records = list(call.session.scalars(query.order_by(Recipe.id).offset(offset).limit(limit)))
     now = utc_now()
     groups = recipe_confidence_inputs(call.session, records)
     costs = recipe_costs(call.session, settings.market_context, records, now, groups=groups)

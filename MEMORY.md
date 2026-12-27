@@ -1021,3 +1021,7 @@
   prices on active single-piece listings, oldest first. It reports per-line
   mismatches and quantity shortfalls. Confirmation uses a one-use preview
   and the existing withdrawal path, retaining lifecycle evidence.
+
+- December 27 Tal Kasha automation supports item name fragments before
+  pagination on recipes, prices, and listings. Recipes put exact matches
+  first. Read and write budgets are separate at 240 and 60 calls per minute.

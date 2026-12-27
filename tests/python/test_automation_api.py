@@ -138,7 +138,7 @@ def test_wrong_scope_expiry_and_rate_limit(hosted, monkeypatch):
         == 403
     )
     assert client.get(f"{API}/prices", headers=headers).status_code == 200
-    monkeypatch.setattr(automation, "RATE_LIMIT", 2)
+    monkeypatch.setattr(automation, "READ_RATE_LIMIT", 1)
     result = client.get(f"{API}/prices", headers=headers)
     assert result.status_code == 429
     assert result.headers["retry-after"] == "60"
@@ -781,3 +781,25 @@ def test_bulk_withdraw_matches_price_oldest_first_and_preserves_history(hosted):
     assert [event["kind"] for event in history] == ["withdrawn"]
     with factory(info={"owner_id": "other"}) as session:
         assert [row.asking_price for row in session.scalars(select(SaleListing))] == [9000]
+
+
+def test_automation_item_search_and_separate_rate_limits(hosted, monkeypatch):
+    client, _ = hosted
+    headers, _ = issue_token(client, ["read", "write:listings"])
+    for path, key in (("recipes", "search"), ("prices", "search"), ("listings", "item")):
+        match = client.get(f"{API}/{path}", params={key: "  SYNTHETIC RING  "}, headers=headers)
+        assert match.status_code == 200, match.text
+        assert match.json()["rows"]
+        assert all(row["item"].casefold() == "synthetic ring" for row in match.json()["rows"])
+        contains = client.get(f"{API}/{path}", params={key: "etic ri"}, headers=headers)
+        assert contains.json() == match.json()
+        missing = client.get(f"{API}/{path}", params={key: "%"}, headers=headers)
+        assert missing.json()["rows"] == []
+
+    monkeypatch.setattr(automation, "READ_RATE_LIMIT", 9)
+    monkeypatch.setattr(automation, "RATE_LIMIT", 1)
+    assert client.get(f"{API}/listings", headers=headers).status_code == 429
+    url = f"{API}/listings/withdraw/bulk"
+    command = {"pasted": "Synthetic Ring ×1 @ 800", "dry_run": True}
+    assert client.post(url, headers=headers, json=command).status_code == 200
+    assert client.post(url, headers=headers, json=command).status_code == 429

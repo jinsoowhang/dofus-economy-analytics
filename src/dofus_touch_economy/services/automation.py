@@ -15,6 +15,7 @@ API_PREFIX = "/api/automation/v1"
 WORLD_KEY = "dofus-tal-kasha"
 SCOPES = ("read", "write:prices", "write:listings", "write:sales", "write:plans")
 RATE_LIMIT = 60
+READ_RATE_LIMIT = 240
 PREVIEW_TTL = timedelta(minutes=15)
 _TOKEN = re.compile(r"Bearer tk_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})", re.IGNORECASE)
 
@@ -95,15 +96,18 @@ class AutomationCall:
         token = session.get(AutomationToken, token_id)
         _require_active(token)
         now = utc_now()
+        is_read = endpoint.startswith("GET ")
+        read_endpoint = AutomationAudit.endpoint.startswith("GET ")
         count = session.scalar(
             select(func.count())
             .select_from(AutomationAudit)
             .where(
                 AutomationAudit.token_id == token_id,
+                read_endpoint if is_read else ~read_endpoint,
                 AutomationAudit.occurred_at > now - timedelta(minutes=1),
             )
         )
-        if count >= RATE_LIMIT:
+        if count >= (READ_RATE_LIMIT if is_read else RATE_LIMIT):
             raise AutomationDenied(429, "Automation token rate limit exceeded.")
         event = AutomationAudit(token_id=token_id, endpoint=endpoint, occurred_at=now)
         session.add(event)
