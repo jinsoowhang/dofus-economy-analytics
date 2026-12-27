@@ -4,6 +4,12 @@
 
 ## Dofus Economy Analytics
 
+- December 26 the 18:26 Tal Kasha equipment clip added 161 verified x1
+  screenshot-pack observations after checked backups and scoped previews.
+  Sixteen prior higher-confidence prices stayed current; Caracape remained
+  ambiguous. Recording hash, transcript and receipts are private under
+  `data/reports/market-recording-20261226-182617/`.
+
 - December 26 two Tal Kasha equipment recordings were sampled at 5 fps and
   imported through scoped automation previews. Saved 836 and 159 x1 price
   observations, respectively, after integrity-checked backups. Higher-confidence

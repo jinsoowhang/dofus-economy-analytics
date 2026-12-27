@@ -87,3 +87,15 @@
   transcripts, previews, recording hashes, and receipts remain under ignored
   `data/reports/market-recording-20261226-equipment/` and
   `data/reports/market-recording-20261226-next/`.
+
+
+## Tal Kasha equipment recording 18:26
+
+- Sampled the distinct equipment clip at 5 fps and saved 161 x1 observations
+  using scoped bulk previews and confirmations after integrity-checked VPS
+  backups. Verified every saved observation ID, identity, source, market, lot
+  quantity, and price; revoked the temporary tokens. Sixteen higher-confidence
+  prior observations remained current and no incoming price was flagged as a
+  conflict. Ten items had no offer; Caracape was not imported because its name
+  matches multiple catalog identities. No application code changed. Private
+  evidence and receipts are in `data/reports/market-recording-20261226-182617/`.
