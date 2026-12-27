@@ -62,11 +62,8 @@ from dofus_touch_economy.services.sales import (
     ACTIVE_PRICE_MARKDOWN_PERCENT,
     ACTIVE_PRICE_REVIEW_DAYS,
     PRICE_REVIEW_SNOOZE_DAYS,
-    SELLING_CAP,
-    SELLING_CAP_WARNING,
     DailySalesTotal,
     PriceReviewSortField,
-    SaleCapExceeded,
     SaleItemNotFound,
     SaleListingConflict,
     SaleListingFilters,
@@ -1884,8 +1881,6 @@ def sales_page(
     if request.state.world.key == "dofus-tal-kasha":
         context.update(
             selling_slots=service.active_count(),
-            selling_cap=SELLING_CAP,
-            selling_cap_warning=SELLING_CAP_WARNING,
         )
     return templates.TemplateResponse(request, "sales.html", context=context)
 
@@ -2471,8 +2466,6 @@ def duplicate_sale(
                     request, session, settings, [command], duplicate_uuid=listing_uuid
                 )
         service.duplicate(listing_uuid)
-    except SaleCapExceeded as error:
-        return _error_response(request, str(error), 409)
     except (SaleListingNotFound, SaleItemNotFound):
         return templates.TemplateResponse(
             request,
@@ -2689,7 +2682,7 @@ def reopen_sale(
             ),
             status_code=404,
         )
-    except SaleListingConflict as error:
+    except SaleListingConflict:
         return templates.TemplateResponse(
             request,
             "sales.html",
@@ -2697,11 +2690,7 @@ def reopen_sale(
                 service,
                 sort_state=sort_state,
                 filter_state=filter_state,
-                errors=[
-                    str(error)
-                    if isinstance(error, SaleCapExceeded)
-                    else "Only a sold listing can be returned to Currently Selling."
-                ],
+                errors=["Only a sold listing can be returned to Currently Selling."],
             ),
             status_code=409,
         )

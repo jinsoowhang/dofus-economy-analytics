@@ -126,7 +126,7 @@ def test_pasted_sales_match_exact_price_report_skips_and_undo_restores_rows(clie
     assert client.get(f"{path}?world=touch-blair").status_code == 404
 
 
-def test_listing_preview_shows_losses_cost_gaps_price_sanity_and_cap(client, tal_kasha):
+def test_listing_preview_shows_losses_cost_gaps_and_price_sanity(client, tal_kasha):
     with tal_kasha() as session:
         output = item(session, "Ab'ho Ring", "dofus:7123")
         component = item(session, "Synthetic Ore", "dofus:456")
@@ -185,12 +185,14 @@ def test_listing_preview_shows_losses_cost_gaps_price_sanity_and_cap(client, tal
         observation_id = observed.id
 
     path = "/sales/operations"
-    assert "154/182 selling slots" in client.get(f"/sales?world={WORLD}").text
-    over = client.post(
-        f"{path}/preview", data={"world": WORLD, "kind": "list", "pasted": "Ab'ho Ring ×30 @ 19000"}
-    )
-    assert "184/182" in over.text and "exceeds the 182-slot" in over.text
-    assert "Confirm listings" not in over.text
+    assert "154 active listings" in client.get(f"/sales?world={WORLD}").text
+    for quantity in (30, 32, 33):
+        batch = client.post(
+            f"{path}/preview",
+            data={"world": WORLD, "kind": "list", "pasted": f"Ab'ho Ring ×{quantity} @ 19000"},
+        )
+        assert f"<strong>{154 + quantity}</strong>" in batch.text
+        assert "Confirm listings" in batch.text
     preview = client.post(
         "/sales",
         data={
@@ -246,3 +248,32 @@ def test_undo_declines_if_a_created_listing_was_repriced(tal_kasha):
         with pytest.raises(SaleListingConflict, match="listing changed"):
             service.undo(operation.uuid)
         assert service.sales.active_count() == 2
+
+
+def test_listing_creation_above_former_cap(client, tal_kasha):
+    with tal_kasha() as session:
+        asset = item(session, "Synthetic equipment", "dofus:999")
+        session.add_all(
+            SaleListing(item_id=asset.id, asking_price=1000, lot_quantity=1) for _ in range(174)
+        )
+        sold_uuid = listing(session, asset, 1000, sold=True).uuid
+        session.commit()
+        active_uuid = session.scalar(
+            select(SaleListing.uuid).where(SaleListing.date_sold.is_(None)).limit(1)
+        )
+
+    path = "/sales/operations"
+    preview = client.post(
+        f"{path}/preview",
+        data={"world": WORLD, "kind": "list", "pasted": "Synthetic equipment ×20 @ 1000"},
+    )
+    assert "<strong>194</strong>" in preview.text
+    assert "Confirm listings" in preview.text
+    result = client.post(f"{path}/confirm", data=confirmation(preview.text), follow_redirects=False)
+    assert result.status_code == 303
+    with tal_kasha() as session:
+        service = BulkSales(session, "Tal Kasha").sales
+        assert service.active_count() == 194
+        service.duplicate(active_uuid)
+        service.reopen(sold_uuid)
+        assert service.active_count() == 196

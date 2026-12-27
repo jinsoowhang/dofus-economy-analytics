@@ -57,10 +57,6 @@ PriceReviewSortField = Literal[
 ]
 
 
-SELLING_CAP = 182
-SELLING_CAP_WARNING = 170
-
-
 def lock_sales_write(session: Session) -> None:
     connection = session.connection()
     if not connection.connection.driver_connection.in_transaction:
@@ -76,10 +72,6 @@ class SaleListingNotFound(LookupError):
 
 
 class SaleListingConflict(RuntimeError):
-    pass
-
-
-class SaleCapExceeded(SaleListingConflict):
     pass
 
 
@@ -265,15 +257,6 @@ class SalesService:
 
     def active_count(self) -> int:
         return self._sales.active_count()
-
-    def require_listing_capacity(self, quantity: int) -> None:
-        if self._market_context != TAL_KASHA:
-            return
-        lock_sales_write(self._session)
-        if self.active_count() + quantity > SELLING_CAP:
-            raise SaleCapExceeded(
-                f"The requested listings would exceed {SELLING_CAP} selling slots."
-            )
 
     def active_total_price(self) -> int:
         return self._sales.active_total_price()
@@ -754,7 +737,6 @@ class SalesService:
             return []
         if self.evidence:
             lock_sales_write(self._session)
-        self.require_listing_capacity(len(commands))
         if not source.strip():
             raise ValueError("sale listing source must not be empty")
         item_uuids = list(dict.fromkeys(command.item_uuid for command in commands))
@@ -832,7 +814,6 @@ class SalesService:
     def duplicate(self, listing_uuid: UUID) -> SaleListingResponse:
         if self.evidence:
             lock_sales_write(self._session)
-        self.require_listing_capacity(1)
         original = self._sales.get_by_uuid(listing_uuid)
         if original is None:
             raise SaleListingNotFound(str(listing_uuid))
@@ -1103,7 +1084,6 @@ class SalesService:
     def reopen(self, listing_uuid: UUID) -> SaleListingResponse:
         if self.evidence:
             lock_sales_write(self._session)
-        self.require_listing_capacity(1)
         if not self._sales.reopen(listing_uuid):
             self._session.rollback()
             existing = self._sales.get_by_uuid(listing_uuid)

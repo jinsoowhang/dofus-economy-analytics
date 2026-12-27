@@ -99,3 +99,19 @@
   conflict. Ten items had no offer; Caracape was not imported because its name
   matches multiple catalog identities. No application code changed. Private
   evidence and receipts are in `data/reports/market-recording-20261226-182617/`.
+
+
+## Remove Tal Kasha listing limit
+
+- Muse relayed the 182-slot blocker. Jinsoo clarified that the application should
+  have no listing limit, rather than raising it to 186. Removed capacity checks
+  from creation, bulk previews, duplicate, reopen, and undo; the UI keeps an
+  active listing count without a cap or warning. No listings were imported.
+- The full check passed: 557 Python tests, nine dbt seeds, 126 dbt build/test
+  nodes, SQL lint, and the public-file policy. A regression test confirmed a
+  174-to-194 batch, then duplication and reopening above the former limit.
+- Deployed the app after integrity-checked backups of both VPS databases. Hosted
+  synthetic preview and confirmation passed for 174-to-194; production had 174
+  active listings, remained healthy, and previous records were preserved. The
+  recipe audit found no differences against the pinned 4,526 recipes. Private
+  deployment evidence is under `data/reports/no-listing-cap-2026-12-26/`.

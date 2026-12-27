@@ -6,8 +6,7 @@
 {% block content %}
   <h1>Bulk Sales</h1>
   <p>
-    <strong>{{ active_count }}/{{ cap }} selling slots</strong>
-    {% if active_count >= cap %} · Selling cap reached{% elif active_count >= warning_level %} · Near selling cap{% endif %}
+    <strong>{{ active_count }} active listings</strong>
     · <a href="/sales">Sales Activity</a>
   </p>
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
@@ -29,12 +28,7 @@
   {% if preview %}
     <section aria-labelledby="batch-preview-heading">
       <h2 id="batch-preview-heading">{{ "Mark-sold preview" if preview.kind == "sell" else "Listing preview" }}</h2>
-      <p>Selling slots after confirmation: <strong>{{ preview.resulting_count }}/{{ cap }}</strong>.</p>
-      {% if preview.resulting_count > cap and preview.kind == "list" %}
-        <p role="alert">This batch exceeds the {{ cap }}-slot selling cap. Reduce the quantity or free slots before confirming.</p>
-      {% elif preview.resulting_count >= warning_level %}
-        <p role="status">This leaves {{ [cap - preview.resulting_count, 0] | max }} free selling slots.</p>
-      {% endif %}
+      <p>Active listings after confirmation: <strong>{{ preview.resulting_count }}</strong>.</p>
       {% if preview.kind == "sell" %}
         <p>Matching uses the exact item and per-piece price. When several listings match, the oldest are selected first. Only fully matched lines will be applied.</p>
       {% endif %}

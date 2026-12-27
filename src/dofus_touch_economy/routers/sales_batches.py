@@ -21,8 +21,6 @@ from dofus_touch_economy.services.bulk_sales import (
     parse_sales_batch,
 )
 from dofus_touch_economy.services.sales import (
-    SELLING_CAP,
-    SELLING_CAP_WARNING,
     SaleItemNotFound,
     SaleListingConflict,
     SaleListingNotFound,
@@ -57,8 +55,6 @@ def _page(
             "preview": service.preview(batch) if batch else None,
             "batch_json": batch.model_dump_json() if batch else None,
             "active_count": service.sales.active_count(),
-            "cap": SELLING_CAP,
-            "warning_level": SELLING_CAP_WARNING,
             "pasted": pasted,
             "kind": kind,
             "error": error,

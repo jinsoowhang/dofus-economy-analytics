@@ -243,11 +243,10 @@ their entirety. Confirming rechecks the preview under a SQLite write lock.
 Tal Kasha listing forms and the recipe calculator open a review before
 creating listings. Review shows craft cost, per-piece and total margins,
 missing ingredient prices, and price differences from current listings or
-the most recent sale. The slot counter warns at 170 and creation is blocked
-over 182. The capacity check also covers reopening or duplicating listings.
+the most recent sale. The app displays the active listing count without
+imposing a selling limit.
 
 Bulk receipts are private to each account. Undo applies to the latest
 confirmed batch if its listings still match the recorded state. It restores
 marked-sold listings or removes unchanged listings made by that batch.
-Observations made by the undone operation are audit-invalidated. An undo
-that would exceed the selling cap leaves the batch intact.
+Observations made by the undone operation are audit-invalidated.

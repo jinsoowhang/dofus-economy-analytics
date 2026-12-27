@@ -30,7 +30,6 @@ from dofus_touch_economy.repositories.sales import SalesRepository
 from dofus_touch_economy.schemas import ListingEvidenceInput, ListingKamas, SaleListingCreate
 from dofus_touch_economy.services.listing_evidence import comparable_response, snapshot_response
 from dofus_touch_economy.services.sales import (
-    SELLING_CAP,
     SaleListingConflict,
     SalesService,
     lock_sales_write,
@@ -191,7 +190,7 @@ class BulkSales:
         else:
             rows = self._list_rows(request)
             resulting = active_count + sum(row.line.quantity for row in rows if row.item_uuid)
-            can_apply = resulting <= SELLING_CAP and all(row.item_uuid for row in rows)
+            can_apply = all(row.item_uuid for row in rows)
         last = self.session.scalar(
             select(SalesBulkOperation).order_by(SalesBulkOperation.id.desc()).limit(1)
         )
@@ -551,7 +550,6 @@ class BulkSales:
             undone_at = datetime.now(UTC)
             observations = []
             if operation.kind == "sell":
-                self.sales.require_listing_capacity(len(rows))
                 observations = list(
                     self.session.scalars(
                         select(PriceObservation).where(

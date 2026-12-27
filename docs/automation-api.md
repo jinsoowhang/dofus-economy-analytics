@@ -41,7 +41,7 @@ Each bulk write requires a dry run. Inspect the result, then send the same
 payload with `"dry_run":false` and the returned `preview_id`. A preview receipt
 expires after 15 minutes and can be used once. The API rechecks the data under a
 write lock. Matching sales rows can apply together, and unmatched rows remain
-untouched. Listing previews include cost warnings and enforce the 182-slot cap.
+untouched. Listing previews include cost warnings and show the resulting active listing count.
 Confirmed sales and listings record their normal market observations.
 
 ```bash

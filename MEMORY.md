@@ -4,6 +4,11 @@
 
 ## Dofus Economy Analytics
 
+- December 26 the Tal Kasha app removed its selling cap entirely. Active listing
+  counts remain visible; creation, bulk preview, duplication, reopening, and
+  undo no longer block at a capacity threshold. The warning threshold was also
+  removed. Existing game listings are not automatically imported.
+
 - December 26 the 18:26 Tal Kasha equipment clip added 161 verified x1
   screenshot-pack observations after checked backups and scoped previews.
   Sixteen prior higher-confidence prices stayed current; Caracape remained

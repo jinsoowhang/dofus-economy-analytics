@@ -178,12 +178,12 @@ def test_prices_listings_plans_and_export(hosted):
     )
     assert preview.status_code == 200, preview.text
     assert preview.json()["rows"][0]["warnings"]
-    blocked = client.post(
+    large_preview = client.post(
         f"{API}/listings/bulk",
         headers=headers,
-        json={"lines": [{**line, "quantity": 182}], "dry_run": True},
+        json={"lines": [{**line, "quantity": 187}], "dry_run": True},
     )
-    assert blocked.json()["can_apply"] is False
+    assert large_preview.json()["can_apply"] is True
     listings = client.post(
         f"{API}/listings/bulk",
         headers=headers,
