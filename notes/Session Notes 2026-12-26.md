@@ -58,3 +58,16 @@
   costs or Item Search coverage. Blair was outside the operation.
 - No application code changed. Verification focused on the live inserts
   and price selection. Private evidence is in the ignored report directory.
+
+## Tal Kasha market recordings
+
+- The only recording available in Downloads showed Buds. Sampled 37 frames
+  at 5 fps and confirmed six distinct x1 offers. Applied the Tal Kasha bulk
+  price preview and confirmation with `screenshot_pack` provenance. Verified
+  all six observations on the VPS after a checked backup, revoked the
+  temporary write token, and sent Muse the receipt. The bark batch remains
+  pending its source video.
+- Installed the local `dofus-market-recording` skill with a frame sampler and
+  evidence, replay, and price verification instructions. The skill validator
+  passed. The sampler reproduced all 37 frames and the original recording
+  hash, and rejected reuse of its output directory. No app code changed.
