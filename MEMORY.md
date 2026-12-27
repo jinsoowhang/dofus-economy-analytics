@@ -1056,3 +1056,8 @@
   while fresh. A newer owner manual price can supersede it. Previous prices
   stay in history. Schema revision 0020 stores the audit link. Workspace ZIP
   restores preserve price history and sources but omit override priority.
+
+- The December 27 15:10 Tal Kasha equipment clip is already imported. Use the
+  recording hash and receipt under `data/reports/market-recording-20261227-151005/`
+  to avoid replaying it. Caracape still matches two active catalog identities
+  with the same name. The name-based bulk price endpoint cannot disambiguate it.

@@ -97,3 +97,18 @@
   and foreign-key checks, and all 4,526 recipes matched the pinned release.
   The Bakelelite example was used for synthetic verification only. Private
   logs are under `data/reports/price-override-2026-12-27/`.
+
+## Tal Kasha equipment recording 15:10
+
+- Reviewed all 171 item views in the new Downloads clip. Checked the title
+  transitions again at 20 fps and read the first visible offer with Pack 1
+  for each item. Ten views showed no offer. Caracape matched two active
+  catalog records and was skipped.
+- Saved 160 `screenshot_pack` observations on the VPS after a read-only match
+  check, an integrity-checked backup, and a scoped preview and confirmation.
+  Verified every receipt ID against the saved item identity, market, source,
+  quantity and value. Thirty existing prices stayed current, 11 observations
+  were flagged as conflicts, and the temporary token was revoked.
+- Private frame evidence, transcript, hash, previews and receipt are under
+  `data/reports/market-recording-20261227-151005/`. The work was a data import
+  and session record. Verification covered the import and public-file policy.
