@@ -733,3 +733,51 @@ def test_craftable_confidence_matches_restocks_rankings_and_visible_badges(hoste
     assert 'id="item-craft-confidence" hx-swap-oob="outerHTML"' in updated.text
     assert 'aria-label="Silver confidence 89 out of 100"' in updated.text
     assert '<span class="craft-confidence-medal" aria-hidden="true">89</span>' in updated.text
+
+
+def test_bulk_withdraw_matches_price_oldest_first_and_preserves_history(hosted):
+    from dofus_touch_economy.models import SaleListing
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read", "write:listings"])
+    url = f"{API}/listings/withdraw/bulk"
+    with factory() as session:
+        oldest = session.scalar(select(SaleListing).where(SaleListing.date_sold.is_(None)))
+        session.add(
+            SaleListing(
+                item_id=oldest.item_id,
+                asking_price=oldest.asking_price,
+                lot_quantity=1,
+                selling_started_at=oldest.selling_started_at + timedelta(days=1),
+            )
+        )
+        oldest_uuid = str(oldest.uuid)
+        session.commit()
+    pasted = "Synthetic Ring ×1 @ 800\nSynthetic Ring ×1 @ 999\nUnknown Ring ×1 @ 800"
+    command = {"pasted": pasted, "dry_run": True}
+    read_only, _ = issue_token(client, ["read"])
+    assert client.post(url, headers=read_only, json=command).status_code == 403
+    preview = client.post(url, headers=headers, json=command)
+    assert preview.status_code == 200, preview.text
+    data = preview.json()
+    assert [row["status"] for row in data["rows"]] == ["Matched", "Price mismatch", "Not found"]
+    assert data["rows"][0]["matching"][0]["listing_uuid"] == oldest_uuid
+    assert data["rows"][0]["available"] == 2
+
+    confirm = {**command, "dry_run": False, "preview_id": data["preview_id"]}
+    edited = {**confirm, "pasted": pasted.replace("×1 @ 800", "×2 @ 800", 1)}
+    assert client.post(url, headers=headers, json=edited).status_code == 409
+    response = client.post(url, headers=headers, json=confirm)
+    assert response.status_code == 200, response.text
+    assert response.json()["rows_changed"] == 1
+    assert client.post(url, headers=headers, json=confirm).status_code == 409
+
+    listings = client.get(f"{API}/listings", headers=headers).json()["rows"]
+    assert oldest_uuid not in {row["uuid"] for row in listings}
+    assert sorted(row["status"] for row in listings) == ["active", "sold"]
+    history = client.get(
+        f"{API}/listing-events", params={"listing_uuid": oldest_uuid}, headers=headers
+    ).json()["rows"]
+    assert [event["kind"] for event in history] == ["withdrawn"]
+    with factory(info={"owner_id": "other"}) as session:
+        assert [row.asking_price for row in session.scalars(select(SaleListing))] == [9000]

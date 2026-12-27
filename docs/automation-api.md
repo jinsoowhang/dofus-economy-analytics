@@ -210,3 +210,12 @@ models a fresh manual score of 95 while holding known prices constant.
 It reports the largest positive change to the displayed score and accounts
 for the missing-input cap. The gain from a missing ingredient is unknown until a unit price makes its
 cost share available.
+
+Use `POST /listings/withdraw/bulk` with `write:listings` to withdraw active
+single-piece listings. Send `{"pasted":"Item Name ×2 @ 12,000","dry_run":true}`.
+Each line matches the item and exact asking price, oldest first. Structured
+`lines` can include `item_uuid` to disambiguate names. Inspect the rows for
+price mismatches, missing items, ambiguous names, and quantity shortfalls.
+To apply the matched subset, repeat the input with `dry_run: false` and the
+returned `preview_id`. Confirmation removes the matched active listings and
+records withdrawal events in their history.

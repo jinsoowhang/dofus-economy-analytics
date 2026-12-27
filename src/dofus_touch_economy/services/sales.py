@@ -1068,7 +1068,9 @@ class SalesService:
         self._session.flush()
         return self._selected_listings(listing_uuids)
 
-    def delete_active_many(self, listing_uuids: list[UUID]) -> list[SaleListingResponse]:
+    def delete_active_many(
+        self, listing_uuids: list[UUID], *, commit: bool = True
+    ) -> list[SaleListingResponse]:
         if self.evidence:
             lock_sales_write(self._session)
         listings = self._selected_listings(listing_uuids)
@@ -1078,7 +1080,8 @@ class SalesService:
         self.record_lifecycle(listings, "withdrawn")
         for listing in listings:
             self._session.delete(listing)
-        self._session.commit()
+        if commit:
+            self._session.commit()
         return responses
 
     def reopen(self, listing_uuid: UUID) -> SaleListingResponse:

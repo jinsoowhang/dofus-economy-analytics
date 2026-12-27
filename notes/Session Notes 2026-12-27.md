@@ -1,0 +1,17 @@
+# Session Notes 2026-12-27
+
+## Tal Kasha bulk withdrawal
+
+- Implemented the first item in Muse's December 26 automation backlog.
+  `POST /listings/withdraw/bulk` previews withdrawals for the pasted item,
+  quantity, and exact asking price. It matches active single-piece listings
+  oldest first and reports mismatches and shortfalls per line.
+- Confirmation consumes the scoped preview and records the withdrawal events,
+  listing removals, and audit receipt together. Existing sold rows and other
+  accounts stay outside the selection. Production verification uses synthetic
+  listings on a temporary database.
+- Verified on the VPS with synthetic preview, confirmation, mismatch reporting,
+  and lifecycle history. The first deployment rolled back after the backup
+  comparison saw a concurrent production sale. Confirmed the sold event and
+  retried from fresh integrity-checked backups. Both databases passed the
+  final checks, and the pinned recipe audit matched all 4,526 recipes.

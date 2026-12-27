@@ -40,6 +40,7 @@ from dofus_touch_economy.services.bulk_sales import (
     SaleLine,
     parse_sales_batch,
 )
+from dofus_touch_economy.services.bulk_withdraw import preview_withdrawals
 from dofus_touch_economy.services.craftable_confidence import (
     CraftableConfidence,
     confidence_for_items,
@@ -603,6 +604,33 @@ def bulk_reprice(access: WriteListings, command: ListingBatchCommand):
     SalesService(call.session, settings.market_context).reprice_selected(preview.changes)
     changed = len(preview.changes)
     return {"rows": preview.rows, "rows_changed": changed, "audit_id": call.finish(changed)}
+
+
+@api.post("/listings/withdraw/bulk")
+def bulk_withdraw(access: WriteListings, command: ListingBatchCommand):
+    call, settings = access
+    prior = None if command.dry_run else call.consume_preview(command.preview_id)
+    lines = (
+        parse_sales_batch(command.pasted, "list").lines
+        if command.pasted is not None
+        else command.lines
+    )
+    rows, listing_ids, events = preview_withdrawals(call.session, lines)
+    fingerprint = _plan_fingerprint([rows, events])
+    if command.dry_run:
+        receipt = call.finish(preview_hash=fingerprint if listing_ids else None)
+        return {
+            "rows": rows,
+            "can_apply": bool(listing_ids),
+            "preview_id": receipt if listing_ids else None,
+        }
+    if prior != fingerprint or not listing_ids:
+        raise AutomationDenied(409, "The listings changed. Preview the bulk withdrawal again.")
+    SalesService(call.session, settings.market_context).delete_active_many(
+        listing_ids, commit=False
+    )
+    changed = len(listing_ids)
+    return {"rows": rows, "rows_changed": changed, "audit_id": call.finish(changed)}
 
 
 @api.post("/listings/{listing_uuid}/reprice")

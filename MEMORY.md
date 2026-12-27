@@ -1016,3 +1016,8 @@
   Kasha video workflow. Read the x1 offer in each item's market panel, keep
   recording hashes and receipts under ignored reports, and use the scoped
   bulk-price preview and confirm flow with `screenshot_pack` provenance.
+
+- December 27 Tal Kasha automation bulk withdrawal matches exact asking
+  prices on active single-piece listings, oldest first. It reports per-line
+  mismatches and quantity shortfalls. Confirmation uses a one-use preview
+  and the existing withdrawal path, retaining lifecycle evidence.
