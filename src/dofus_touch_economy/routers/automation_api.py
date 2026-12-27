@@ -56,6 +56,7 @@ from dofus_touch_economy.services.listing_evidence import (
 from dofus_touch_economy.services.price_alerts import stale_prices
 from dofus_touch_economy.services.price_quality import latest_conflict, recipe_costs, reprice_queue
 from dofus_touch_economy.services.pricing import unit_price
+from dofus_touch_economy.services.profit_analytics import price_tests, profit_report
 from dofus_touch_economy.services.recipes import recipe_profession_level
 from dofus_touch_economy.services.restock import restock_details
 from dofus_touch_economy.services.sales import (
@@ -447,6 +448,18 @@ def rankings(access: Read, offset: Offset = 0, limit: Limit = 100):
         call.session, settings.market_context, [row.item_uuid for row in page if row.is_craftable]
     )
     return {"rows": _ranked_rows(page, confidence), "total": len(items)}
+
+
+@api.get("/analytics/profit")
+def profit_analytics(access: Read):
+    call, _ = access
+    return profit_report(call.session)
+
+
+@api.get("/analytics/price-tests")
+def price_test_analytics(access: Read, item_uuid: UUID):
+    call, _ = access
+    return {"item_uuid": item_uuid, "rows": price_tests(call.session, item_uuid)}
 
 
 def _planner(access):

@@ -1034,3 +1034,8 @@
 - December 27 Tal Kasha automation stale price alerts use the selected
   replacement-cost quote for ingredients and the latest comparable ask per
   equipment roll. The default age limits are seven days and 24 hours.
+
+- December 27 Tal Kasha profit analytics use historical unit costs and
+  include costed active stock in the capital-days denominator. Price tests
+  use recorded listing cohorts with 24- and 48-hour cutoffs by initial
+  ask and roll, distinguishing uncertain timing and incomplete windows.

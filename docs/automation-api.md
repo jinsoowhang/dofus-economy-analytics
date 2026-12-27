@@ -236,3 +236,16 @@ net-profit, ROI and stress-profit gates.
 and scores below 80. Ingredient alerts use the quote eligible for replacement
 cost. Equipment alerts use the latest captured comparable ask for each roll
 and include the craftable confidence score and weakest inputs when available.
+
+`GET /analytics/profit` groups listing outcomes by item and current recipe
+profession. It reports sell-through, days to sell, realized profit and profit
+per 100 kamas tied up per day. Profit uses historical unit costs and reports
+its sample size. The capital denominator includes active listings whose
+historical cost is known. Withdrawals count toward sell-through and are
+reported separately.
+
+`GET /analytics/price-tests?item_uuid=…` groups listings with a recorded
+creation event by original asking price and roll. The 24-hour and 48-hour
+cutoffs report sales, listings still active, withdrawals, incomplete windows,
+reprices, uncertain sale times, and profit per listing slot. Observations
+without historical profit evidence are reflected in the profit sample size.

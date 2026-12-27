@@ -891,3 +891,65 @@ def test_stale_prices_uses_separate_age_thresholds_and_flags_weakest_inputs(host
     assert rows["equipment"]["weakest_inputs"]
     later = client.get(url, headers=headers, params={"ingredient_days": 9, "equipment_hours": 26})
     assert all(not row["stale"] and row["low_confidence"] for row in later.json()["rows"])
+
+
+def test_profit_analytics_keeps_historical_cost_and_price_test_cutoffs(hosted):
+    import json
+
+    from dofus_touch_economy.models import Item, ListingCostSnapshot, ListingEvent, SaleListing
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read"])
+    now = utc_now()
+    with factory() as session:
+        ring = session.scalar(select(Item).where(Item.normalized_name == "synthetic ring"))
+        uuid = ring.uuid
+        snapshot = ListingCostSnapshot(
+            item_id=ring.id,
+            captured_at=now - timedelta(days=3),
+            details_json=json.dumps({"unit_cost": "400", "ingredients": []}),
+        )
+        for listing in session.scalars(select(SaleListing)):
+            listing.selling_started_at = now - timedelta(days=3)
+            if listing.date_sold is not None:
+                listing.date_sold = listing.selling_started_at + timedelta(hours=30)
+            session.add(
+                ListingEvent(
+                    listing_uuid=listing.uuid,
+                    item_id=ring.id,
+                    kind="listed",
+                    original_listed_at=listing.selling_started_at,
+                    occurred_at=listing.selling_started_at,
+                    asking_price=800,
+                    cost_snapshot=snapshot,
+                )
+            )
+            if listing.date_sold is not None:
+                session.add(
+                    ListingEvent(
+                        listing_uuid=listing.uuid,
+                        item_id=ring.id,
+                        kind="sold",
+                        original_listed_at=listing.selling_started_at,
+                        occurred_at=listing.date_sold,
+                        asking_price=700,
+                        cost_snapshot=snapshot,
+                    )
+                )
+        session.commit()
+    report = client.get(f"{API}/analytics/profit", headers=headers).json()
+    item = report["by_item"][0]
+    assert item["sell_through"] == "0.5"
+    assert Decimal(item["days_to_sell"]) == Decimal("1.25")
+    assert Decimal(item["realized_profit"]) == 300
+    assert Decimal(item["capital_days"]) > 1600
+    assert report["by_profession"][0]["profession"] == "Jeweller"
+
+    response = client.get(
+        f"{API}/analytics/price-tests", headers=headers, params={"item_uuid": str(uuid)}
+    )
+    assert response.status_code == 200, response.text
+    first, second = response.json()["rows"][0]["cutoffs"]
+    assert (first["sold_count"], first["still_listed_count"]) == (0, 2)
+    assert (second["sold_count"], second["still_listed_count"]) == (1, 1)
+    assert Decimal(second["profit_per_listing_slot"]) == 150

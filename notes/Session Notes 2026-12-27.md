@@ -45,3 +45,14 @@
   the craftable confidence and weakest inputs.
 - All 14 automation tests passed. The deployed feed returned alerts on a
   read-only production check. Both databases and the pinned recipe audit passed.
+
+## Profit and price-test analytics
+
+- Added account-scoped profit and capital-efficiency reports by item and
+  recipe profession. Historical cost coverage and approximate sale counts
+  are visible. 24-hour and 48-hour price tests group recorded listings by
+  original ask and roll and distinguish observed, pending and uncertain
+  outcomes.
+- All 15 automation tests passed, including the active-stock capital
+  denominator and 24-hour versus 48-hour sale timing. The deployed reports
+  passed production read-only verification and the database integrity checks.
