@@ -219,7 +219,7 @@ def _read_table(
     operational_columns = {
         "sale_listings": {"owner_id"},
         "recipes": {"verified_at"},
-        "price_observations": {"contributor_id", "observed_by_contributor"},
+        "price_observations": {"contributor_id", "observed_by_contributor", "override_audit_id"},
     }.get(contract.name, set())
     if actual_columns - operational_columns != expected_columns:
         missing = sorted(expected_columns - actual_columns)

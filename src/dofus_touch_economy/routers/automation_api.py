@@ -137,6 +137,7 @@ def _price_row(row: PriceObservation, group: list[PriceObservation], now):
         "lot_quantity": row.lot_quantity,
         "total_price": row.total_price,
         "observed_at": as_utc(row.observed_at),
+        "forced": row.override_audit_id is not None,
         **asdict(confidence_of(row, group, now)),
     }
 
@@ -522,6 +523,7 @@ class PricesCommand(PreviewCommand):
     pasted: str | None = Field(default=None, min_length=1, max_length=250_000)
     lines: list[PriceLine] | None = Field(default=None, min_length=1, max_length=500)
     source: PriceSource = "manual"
+    force: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
     def one_input(self):
@@ -624,6 +626,7 @@ def _price_change(row: PriceChange):
         "status": "protected" if row.protected else "current",
         "protected": row.protected,
         "conflict": row.conflict,
+        "forced": row.forced,
         **(asdict(row.assessment) if row.assessment else {}),
     }
 
@@ -631,12 +634,17 @@ def _price_change(row: PriceChange):
 @api.post("/prices/bulk")
 def bulk_prices(access: WritePrices, command: PricesCommand):
     call, settings = access
+    if command.force:
+        call.require_price_override()
+    override_audit_id = call.audit_id if command.force else None
     service = BulkPriceService(call.session, settings.market_context)
     lines = command.lines or []
     pasted = command.pasted or "\n".join(f"{line.name} - {line.price}" for line in lines)
     sources = {normalize_item_name(line.name): line.source for line in lines if line.source}
     if command.dry_run:
-        rows, fingerprint = service.preview(pasted, source=command.source, sources=sources)
+        rows, fingerprint = service.preview(
+            pasted, source=command.source, sources=sources, override_audit_id=override_audit_id
+        )
         return {
             "preview_id": call.finish(preview_hash=fingerprint),
             "rows": [_price_change(row) for row in rows],
@@ -644,7 +652,12 @@ def bulk_prices(access: WritePrices, command: PricesCommand):
     fingerprint = call.consume_preview(command.preview_id)
     try:
         rows = service.apply(
-            pasted, fingerprint, commit=False, source=command.source, sources=sources
+            pasted,
+            fingerprint,
+            commit=False,
+            source=command.source,
+            sources=sources,
+            override_audit_id=override_audit_id,
         )
     except ValueError as error:
         raise AutomationDenied(409, str(error)) from error

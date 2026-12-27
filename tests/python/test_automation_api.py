@@ -10,7 +10,13 @@ from sqlalchemy import select
 from test_workspace_backup import workspace as workspace_fixture
 
 from dofus_touch_economy.app import create_app
-from dofus_touch_economy.models import AutomationAudit, AutomationToken, UserAccount, utc_now
+from dofus_touch_economy.models import (
+    AutomationAudit,
+    AutomationToken,
+    PriceObservation,
+    UserAccount,
+    utc_now,
+)
 from dofus_touch_economy.services import automation
 
 API = automation.API_PREFIX
@@ -96,8 +102,6 @@ def test_bearer_sales_preview_confirm_undo_and_audit(hosted):
     assert client.get(f"{API}/listings?status=active", headers=headers).json() == before.json()
 
     with factory() as session:
-        from dofus_touch_economy.models import PriceObservation
-
         observation = session.scalar(
             select(PriceObservation).where(
                 PriceObservation.uuid == UUID(receipt["observation_uuid"])
@@ -298,6 +302,91 @@ def test_price_confidence_protects_manual_and_surfaces_history_queue_and_cost(ho
     assert stale["stale"] is True
     assert stale["price"] == "23000"
     assert stale["confidence"] == 38
+
+
+def test_force_price_requires_matching_privileged_preview_and_preserves_history(hosted):
+    client, factory = hosted
+    basic, _ = issue_token(client, ["read", "write:prices"])
+    headers, token_id = issue_token(client, ["read", "write:prices", automation.FORCE_PRICE_SCOPE])
+    url = f"{API}/prices/bulk"
+
+    def preview(payload):
+        response = client.post(url, headers=headers, json={**payload, "dry_run": True})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    manual = {"pasted": "Synthetic ore - 8700"}
+    manual_id = preview(manual)["preview_id"]
+    forced = {"pasted": "Synthetic ore - 15000", "source": "screenshot_pack", "force": True}
+    assert client.post(url, headers=basic, json={**forced, "dry_run": True}).status_code == 403
+    assert client.post(url, headers=headers, json={**forced, "dry_run": False}).status_code == 409
+    assert (
+        client.post(
+            url, headers=headers, json={**forced, "source": "online", "dry_run": True}
+        ).status_code
+        == 422
+    )
+    premature = preview(forced)
+    assert (
+        client.post(
+            url, headers=headers, json={**manual, "dry_run": False, "preview_id": manual_id}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            url,
+            headers=headers,
+            json={
+                **forced,
+                "dry_run": False,
+                "preview_id": premature["preview_id"],
+            },
+        ).status_code
+        == 409
+    )
+    dry_run = preview(forced)
+    planned = dry_run["rows"][0]
+    assert planned["previous"]["total_price"] == 8700
+    assert planned["forced"] and planned["conflict"] and not planned["protected"]
+    assert planned["observation_uuid"] is None
+    confirmation = {**forced, "dry_run": False, "preview_id": dry_run["preview_id"]}
+    assert (
+        client.post(url, headers=headers, json={**confirmation, "force": False}).status_code == 409
+    )
+    result = client.post(url, headers=headers, json=confirmation)
+    assert result.status_code == 200, result.text
+    assert client.post(url, headers=headers, json=confirmation).status_code == 409
+    receipt = result.json()
+    assert receipt["rows_changed"] == 1
+    saved = receipt["rows"][0]
+    assert saved["forced"] and saved["status"] == "current" and saved["confidence"] == 80
+    prices = client.get(f"{API}/prices?search=Synthetic%20ore", headers=headers).json()["rows"]
+    assert prices[0]["price"] == "15000" and prices[0]["forced"]
+    history = client.get(f"{API}/prices/{saved['item_uuid']}/history", headers=headers).json()[
+        "rows"
+    ]
+    assert history[0]["current"] and history[0]["source"] == "screenshot_pack"
+    assert history[1]["price"] == "8700"
+    assert not history[1]["current"] and not history[1]["invalidated"]
+    recipe = client.get(f"{API}/recipes", headers=headers).json()["rows"][0]
+    assert recipe["cost_confidence"]["recipe_cost"] == "30000"
+    with factory() as session:
+        observed = session.scalar(
+            select(PriceObservation).where(PriceObservation.uuid == UUID(saved["observation_uuid"]))
+        )
+        event = session.get(AutomationAudit, UUID(receipt["audit_id"]))
+        assert observed.override_audit_id == event.id
+        assert event.token_id == token_id and event.rows_changed == 1
+    newer = {"pasted": "Synthetic ore - 16000"}
+    response = client.post(
+        url,
+        headers=headers,
+        json={**newer, "dry_run": False, "preview_id": preview(newer)["preview_id"]},
+    )
+    assert response.status_code == 200, response.text
+    prices = client.get(f"{API}/prices?search=Synthetic%20ore", headers=headers).json()["rows"]
+    assert prices[0]["price"] == "16000" and not prices[0]["forced"]
 
 
 def test_corroboration_requires_distinct_recent_sources():

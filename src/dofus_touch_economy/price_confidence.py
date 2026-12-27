@@ -87,6 +87,10 @@ def _recency(row: PriceObservation):
     return as_utc(row.observed_at), as_utc(row.recorded_at), row.id or 0
 
 
+def _recorded_order(row: PriceObservation):
+    return as_utc(row.recorded_at), row.id or 0
+
+
 def ranked_prices(
     rows: list[PriceObservation], now: datetime, *, include_estimates: bool
 ) -> list[PriceObservation]:
@@ -94,9 +98,33 @@ def ranked_prices(
     if not eligible and include_estimates:
         eligible = rows
     fresh = [row for row in rows if age_days(row, now) < STALE_DAYS]
+    override = max(
+        (
+            row
+            for row in eligible
+            if row.override_audit_id is not None and age_days(row, now) < STALE_DAYS
+        ),
+        key=_recorded_order,
+        default=None,
+    )
+    if override is not None:
+        override = max(
+            [
+                override,
+                *(
+                    row
+                    for row in fresh
+                    if _source(row) == "manual"
+                    and row.contributor_id == OWNER_ID
+                    and as_utc(row.observed_at) >= as_utc(override.observed_at)
+                ),
+            ],
+            key=_recorded_order,
+        )
     return sorted(
         eligible,
         key=lambda row: (
+            row is override,
             age_days(row, now) < STALE_DAYS,
             confidence_of(row, fresh, now).confidence if age_days(row, now) < STALE_DAYS else 0,
             _recency(row),
@@ -118,7 +146,7 @@ def preceding_price(row: PriceObservation, candidates: list[PriceObservation]):
         candidate
         for candidate in candidates
         if candidate.id != row.id
-        and (as_utc(candidate.recorded_at), candidate.id) < (event_time, row.id)
+        and _recorded_order(candidate) < _recorded_order(row)
         and (candidate.invalidated_at is None or as_utc(candidate.invalidated_at) > event_time)
     ]
     return next(iter(ranked_prices(previous, event_time, include_estimates=True)), None)

@@ -19,7 +19,7 @@ from dofus_touch_economy.price_confidence import (
     has_conflict,
     ranked_prices,
 )
-from dofus_touch_economy.price_sources import TAL_KASHA
+from dofus_touch_economy.price_sources import TAL_KASHA, is_estimated_price
 from dofus_touch_economy.repositories.prices import PriceRepository
 from dofus_touch_economy.schemas import CurrentPriceResponse
 from dofus_touch_economy.services.pricing import PriceService
@@ -39,6 +39,7 @@ class PriceChange:
     protected: bool = False
     conflict: bool = False
     observation_uuid: UUID | None = None
+    forced: bool = False
 
 
 class BulkPriceService:
@@ -52,7 +53,10 @@ class BulkPriceService:
         *,
         source: PriceSource = "manual",
         sources: Mapping[str, PriceSource] | None = None,
+        override_audit_id: UUID | None = None,
     ) -> tuple[list[PriceChange], str]:
+        if override_audit_id is not None and self.market_context != TAL_KASHA:
+            raise ValueError("Price overrides are available only on Tal Kasha.")
         lines = [
             (number, line.strip())
             for number, line in enumerate(pasted.splitlines(), 1)
@@ -113,7 +117,12 @@ class BulkPriceService:
                 recorded_at=now,
                 lot_quantity=1,
                 total_price=kamas,
+                override_audit_id=override_audit_id,
             )
+            if override_audit_id is not None and is_estimated_price(draft):
+                raise ValueError(
+                    f"{item.display_name}: a price override requires an observed source."
+                )
             before = next(iter(ranked_prices(group, now, include_estimates=True)), None)
             after = ranked_prices([*group, draft], now, include_estimates=True)[0]
             changes.append(
@@ -125,6 +134,7 @@ class BulkPriceService:
                     confidence_of(draft, group, now),
                     protected=after is not draft,
                     conflict=has_conflict(draft, before),
+                    forced=override_audit_id is not None,
                 )
             )
         snapshot = [
@@ -138,7 +148,10 @@ class BulkPriceService:
             )
             for change in changes
         ]
-        token = hashlib.sha256(json.dumps([self.market_context, snapshot]).encode()).hexdigest()
+        payload = [self.market_context, snapshot]
+        if override_audit_id is not None:
+            payload.append("force")
+        token = hashlib.sha256(json.dumps(payload).encode()).hexdigest()
         return changes, token
 
     def save(self, pasted: str, preview_token: str) -> int:
@@ -152,10 +165,13 @@ class BulkPriceService:
         commit: bool = True,
         source: PriceSource = "manual",
         sources: Mapping[str, PriceSource] | None = None,
+        override_audit_id: UUID | None = None,
     ) -> list[PriceChange]:
         lock_sales_write(self.session)
         try:
-            changes, token = self.preview(pasted, source=source, sources=sources)
+            changes, token = self.preview(
+                pasted, source=source, sources=sources, override_audit_id=override_audit_id
+            )
             if token != preview_token:
                 raise ValueError(
                     "A pasted value or current price changed. Preview the batch again."
@@ -167,9 +183,11 @@ class BulkPriceService:
                     lot_quantity=1,
                     total_price=change.kamas,
                     observed_at=now,
+                    recorded_at=now,
                     market_context=self.market_context,
                     source=change.source,
                     observed_by_contributor=True,
+                    override_audit_id=override_audit_id,
                 )
                 for change in changes
             ]

@@ -9,11 +9,21 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from dofus_touch_economy.models import AutomationAudit, AutomationToken, UserAccount, utc_now
+from dofus_touch_economy.ownership import OWNER_ID
 from dofus_touch_economy.services.sales import lock_sales_write
 
 API_PREFIX = "/api/automation/v1"
 WORLD_KEY = "dofus-tal-kasha"
-SCOPES = ("read", "write:prices", "write:listings", "write:sales", "write:plans", "write:kamas")
+FORCE_PRICE_SCOPE = "write:prices:force"
+SCOPES = (
+    "read",
+    "write:prices",
+    "write:listings",
+    "write:sales",
+    "write:plans",
+    "write:kamas",
+    FORCE_PRICE_SCOPE,
+)
 RATE_LIMIT = 60
 READ_RATE_LIMIT = 240
 PREVIEW_TTL = timedelta(minutes=15)
@@ -30,6 +40,14 @@ def _digest(secret: str) -> str:
     return sha256(secret.encode("ascii")).hexdigest()
 
 
+def available_scopes(owner_id: str) -> tuple[str, ...]:
+    return (
+        SCOPES
+        if owner_id == OWNER_ID
+        else tuple(scope for scope in SCOPES if scope != FORCE_PRICE_SCOPE)
+    )
+
+
 def create_token(session: Session, name: str, scopes: list[str], days: int) -> str:
     token_id = uuid4()
     secret = secrets.token_urlsafe(32)
@@ -38,7 +56,9 @@ def create_token(session: Session, name: str, scopes: list[str], days: int) -> s
             id=token_id,
             name=name,
             secret_hash=_digest(secret),
-            scopes=" ".join(scope for scope in SCOPES if scope in scopes),
+            scopes=" ".join(
+                scope for scope in available_scopes(session.owner_id) if scope in scopes
+            ),
             expires_at=utc_now() + timedelta(days=days),
         )
     )
@@ -89,6 +109,13 @@ class AutomationCall:
     token_id: UUID
     audit_id: UUID
     endpoint: str
+
+    def require_price_override(self) -> None:
+        if self.session.owner_id != OWNER_ID:
+            raise AutomationDenied(403, "Price overrides require the owner account.")
+        token = self.session.get(AutomationToken, self.token_id)
+        if FORCE_PRICE_SCOPE not in token.scopes.split():
+            raise AutomationDenied(403, f"Token requires scope {FORCE_PRICE_SCOPE}.")
 
     @classmethod
     def start(cls, session: Session, token_id: UUID, endpoint: str, scope: str):

@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 from dofus_touch_economy.app import get_session
 from dofus_touch_economy.models import AutomationAudit, AutomationToken
 from dofus_touch_economy.routers.web import templates
-from dofus_touch_economy.services.automation import SCOPES, WORLD_KEY, create_token, revoke_token
+from dofus_touch_economy.services.automation import (
+    FORCE_PRICE_SCOPE,
+    WORLD_KEY,
+    available_scopes,
+    create_token,
+    revoke_token,
+)
 
 router = APIRouter(prefix="/settings/api-tokens", include_in_schema=False)
 TokenSession = Annotated[Session, Depends(get_session)]
@@ -32,7 +38,8 @@ def _page(request: Request, session: Session, *, created: str | None = None):
             "active_tab": "api_tokens",
             "tokens": tokens,
             "audits": audits,
-            "scopes": SCOPES,
+            "scopes": available_scopes(session.owner_id),
+            "force_price_scope": FORCE_PRICE_SCOPE,
             "created": created,
         },
     )
@@ -59,7 +66,7 @@ def new_token(
 ):
     _require_google(request)
     name = name.strip()
-    if not name or not scopes or set(scopes) - set(SCOPES):
+    if not name or not scopes or set(scopes) - set(available_scopes(session.owner_id)):
         raise HTTPException(422, "Choose a name and one or more valid scopes.")
     return _page(request, session, created=create_token(session, name, scopes, days))
 

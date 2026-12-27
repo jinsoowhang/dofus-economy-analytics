@@ -1048,3 +1048,11 @@
   before/after balance per saved crafting plan. Variance uses the plan's saved
   purchase estimate when complete. Overspend can flag stale ingredient quotes
   as leads. The saved calculation is immutable, and schema revision is 0019.
+
+- December 27 Tal Kasha bulk price corrections support `force: true` with an
+  owner token explicitly granted `write:prices` and `write:prices:force`.
+  Repeat force, prices, and sources at confirmation. The confirmed observation
+  keeps its original source, links to its automation audit, and takes priority
+  while fresh. A newer owner manual price can supersede it. Previous prices
+  stay in history. Schema revision 0020 stores the audit link. Workspace ZIP
+  restores preserve price history and sources but omit override priority.

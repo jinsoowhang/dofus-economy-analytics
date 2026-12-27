@@ -77,3 +77,23 @@
   the existing listing, price, plan, evidence and recipe records.
 - Private deployment and verification logs for the seven backlog releases are
   under `data/reports/`.
+
+## Tal Kasha bulk price overrides
+
+- Implemented [Muse's force-price request](https://duchessnikki.slack.com/archives/C0BTHDRR013/p1798410910085729)
+  on `POST /api/automation/v1/prices/bulk`. An owner token must explicitly
+  carry `write:prices:force` alongside `write:prices`. A one-use preview binds
+  the force flag, submitted prices and sources, and the currently selected
+  observations.
+- A confirmed override is a new observation with its submitted source and
+  its confirmation audit ID. It is selected while fresh unless superseded
+  by a newer owner manual quote or override. Earlier observations remain
+  available in price history. Private audit links stay out of analytics
+  snapshots and version 1 workspace ZIP exports.
+- Deployed schema revision 0020 to both VPS databases after checked backups.
+  Synthetic confirmation selected 15,000 kamas over a protected 8,700 and
+  retained both history entries. Read-only hosted checks covered production
+  price history and snapshot extraction. Both databases passed integrity
+  and foreign-key checks, and all 4,526 recipes matched the pinned release.
+  The Bakelelite example was used for synthetic verification only. Private
+  logs are under `data/reports/price-override-2026-12-27/`.

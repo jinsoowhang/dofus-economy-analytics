@@ -231,6 +231,7 @@ class PriceObservation(Base):
     observed_by_contributor: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
+    override_audit_id: Mapped[UUID | None] = mapped_column(Uuid)
     invalidated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     invalidation_reason: Mapped[str | None] = mapped_column(Text)
 

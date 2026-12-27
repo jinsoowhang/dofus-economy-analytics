@@ -162,6 +162,18 @@ The source defaults to `manual` for older clients. A row with status
 `protected` is saved in history, with the higher-confidence price still current.
 Repeat the same source tags when confirming the preview.
 
+For an owner-approved correction, send `"force":true` on both the dry run and
+the confirmation. The owner must explicitly enable `write:prices:force` on a
+token that also has `write:prices`. Review the previous and incoming prices
+before confirming the returned receipt. Force applies to every line in the
+request and requires an observed source. A confirmed row appears as `forced`
+in price reads and history. Its original source and confidence remain visible,
+and the earlier observations remain in history. The override takes precedence
+for up to 14 days unless a later owner manual quote or confirmed override
+supersedes it. The confirmation audit is linked to the saved observation in
+SQLite. Full database backups retain this link. Version 1 workspace ZIP
+restores retain price values and sources without override priority or audit.
+
 ```bash
 dofus_api "$base/prices/bulk" --json   '{"dry_run":true,"source":"screenshot_average","lines":[{"name":"Example Ore","price":800},{"name":"Example Fiber","price":120,"source":"screenshot_pack"}]}'
 dofus_api "$base/prices/00000000-0000-0000-0000-000000000000/history"

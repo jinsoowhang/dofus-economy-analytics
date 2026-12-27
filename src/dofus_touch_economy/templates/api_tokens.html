@@ -15,7 +15,7 @@
     <fieldset>
       <legend>Scopes</legend>
       {% for scope in scopes %}
-        <label><input type="checkbox" name="scopes" value="{{ scope }}" checked> {{ scope }}</label>
+        <label><input type="checkbox" name="scopes" value="{{ scope }}"{% if scope != force_price_scope %} checked{% endif %}> {{ scope }}</label>
       {% endfor %}
     </fieldset>
     <p><button type="submit">Create token</button></p>
