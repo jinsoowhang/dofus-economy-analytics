@@ -63,3 +63,17 @@
   The report gives missing and extra quantities and lists unresolved names.
 - All 16 automation tests passed. The deployed route passed a read-only
   production comparison, and both database integrity checks passed.
+
+## Kamas tracker
+
+- Added a private Tal Kasha balance entry per saved crafting plan. The
+  `write:kamas` workflow previews then confirms the balance, saved purchase
+  estimate, variance and stale ingredient leads. The history preserves the
+  calculation at confirmation.
+- The 17 automation tests and populated schema upgrade and downgrade test
+  passed. Both VPS databases migrated to revision 0019 after checked backups.
+  The deployed image passed synthetic balance preview, confirmation and history
+  checks, and a production read-only history check. Both databases retained
+  the existing listing, price, plan, evidence and recipe records.
+- Private deployment and verification logs for the seven backlog releases are
+  under `data/reports/`.

@@ -76,6 +76,7 @@ dofus_api "$base/plans/00000000-0000-0000-0000-000000000000/status" --json \
 | `write:listings` | Bulk listings, listing undo, and listing repricing |
 | `write:sales` | Bulk sales and sale undo |
 | `write:plans` | Plan creation and status changes |
+| `write:kamas` | Record a batch balance entry |
 
 | Status | Meaning |
 | --- | --- |
@@ -256,3 +257,13 @@ active listing quantities without changing listings. Send
 `lines` with `name`, `quantity`, and optional `item_uuid`. Unlisted
 physical units are `missing_from_listings`. Active listed units absent from
 the pasted counts are `extra_listings`. Unmatched names are reported separately.
+
+
+`POST /kamas` accepts a saved crafting plan UUID as `batch`, before and
+after balances, and an optional note. It defaults to a preview. Repeat the
+request with `dry_run: false` and its `preview_id` to record one entry per
+batch. A positive variance means the spending exceeded the saved purchase
+estimate. When the plan has missing quotes, the variance is unavailable.
+Overspend entries also flag purchased ingredients whose eligible quotes
+were already more than seven days old at planning time. These are leads to
+check. Use `GET /kamas` to read the account's entries and saved calculations.

@@ -53,6 +53,7 @@ from dofus_touch_economy.services.inventory_reconcile import (
     parse_inventory,
     reconcile_inventory,
 )
+from dofus_touch_economy.services.kamas import KamasTracker
 from dofus_touch_economy.services.listing_evidence import (
     ListingEvidence,
     comparable_response,
@@ -122,6 +123,7 @@ WritePrices = Annotated[tuple, authorize("write:prices")]
 WriteSales = Annotated[tuple, authorize("write:sales")]
 WriteListings = Annotated[tuple, authorize("write:listings")]
 WritePlans = Annotated[tuple, authorize("write:plans")]
+WriteKamas = Annotated[tuple, authorize("write:kamas")]
 Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0)]
 ItemSearch = Annotated[str | None, Query(min_length=1, max_length=250)]
@@ -556,6 +558,42 @@ def inventory_reconcile(access: Read, command: InventoryCommand):
     call, _ = access
     lines = parse_inventory(command.pasted) if command.pasted is not None else command.lines
     return reconcile_inventory(call.session, lines)
+
+
+class KamasCommand(PreviewCommand):
+    dry_run: bool = True
+    before: int = Field(ge=0, le=2**63 - 1)
+    after: int = Field(ge=0, le=2**63 - 1)
+    note: str = Field(default="", max_length=2000)
+    batch: UUID
+
+
+@api.get("/kamas")
+def kamas_history(access: Read, offset: Offset = 0, limit: Limit = 100):
+    call, settings = access
+    return {"rows": KamasTracker(call.session, settings.market_context).history(offset, limit)}
+
+
+@api.post("/kamas")
+def record_kamas(access: WriteKamas, command: KamasCommand):
+    call, settings = access
+    tracker = KamasTracker(call.session, settings.market_context)
+    prior = None if command.dry_run else call.consume_preview(command.preview_id)
+    plan = tracker.batch(command.batch)
+    if plan is None:
+        raise HTTPException(404, "Crafting batch not found.")
+    if tracker.exists(command.batch):
+        raise AutomationDenied(409, "This batch already has a balance entry.")
+    details = tracker.details(plan, command.before, command.after)
+    inputs = command.model_dump(mode="json", exclude={"dry_run", "preview_id"})
+    fingerprint = _plan_fingerprint([inputs, details])
+    if command.dry_run:
+        return {**inputs, **details, "preview_id": call.finish(preview_hash=fingerprint)}
+    if prior != fingerprint:
+        raise AutomationDenied(409, "The balance entry changed. Preview it again.")
+    row = tracker.save(command.batch, command.before, command.after, command.note, details)
+    response = tracker.response(row)
+    return {**response, "rows_changed": 1, "audit_id": call.finish(1)}
 
 
 class SalesCommand(ListingBatchCommand):

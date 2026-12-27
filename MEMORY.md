@@ -1043,3 +1043,8 @@
 - December 27 the Tal Kasha inventory reconciliation endpoint compares a
   full physical count with active listing lot units. It reports missing and
   extra listed units and keeps ambiguous names out of automatic matching.
+
+- December 27 Tal Kasha Kamas entries are private and append one confirmed
+  before/after balance per saved crafting plan. Variance uses the plan's saved
+  purchase estimate when complete. Overspend can flag stale ingredient quotes
+  as leads. The saved calculation is immutable, and schema revision is 0019.

@@ -980,3 +980,54 @@ def test_inventory_reconciliation_counts_units_without_changing_listings(hosted)
     assert empty["rows"][0]["extra_listings"] == 3
     active = client.get(f"{API}/listings?status=active", headers=headers).json()["rows"]
     assert len(active) == 1 and active[0]["quantity"] == 3
+
+
+def test_kamas_tracker_records_plan_variance_and_stale_evidence(hosted):
+    import json
+
+    from dofus_touch_economy.models import CraftingPlan, KamasEntry, PriceObservation, Recipe
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read", "write:kamas"])
+    url = f"{API}/kamas"
+    with factory() as session:
+        plan = session.scalar(select(CraftingPlan))
+        batch = str(plan.uuid)
+        saved = json.loads(plan.plan_json)
+        saved["steps"] = [{"recipe_uuid": str(session.scalar(select(Recipe.uuid)))}]
+        plan.plan_json = json.dumps(saved)
+        quote = session.scalar(
+            select(PriceObservation).where(PriceObservation.source != "sale_completed")
+        )
+        quote.recorded_at = plan.created_at - timedelta(days=1)
+        quote.observed_at = plan.created_at - timedelta(days=8)
+        session.commit()
+    with factory(info={"owner_id": "other"}) as session:
+        other = CraftingPlan(profession="Jeweller", plan_json="{}")
+        session.add(other)
+        session.commit()
+        other_batch = str(other.uuid)
+
+    command = {"batch": batch, "before": 1000, "after": 750, "note": "Synthetic purchase"}
+    wrong_scope, _ = issue_token(client, ["read", "write:plans"])
+    assert client.post(url, headers=wrong_scope, json=command).status_code == 403
+    assert (
+        client.post(url, headers=headers, json={**command, "batch": other_batch}).status_code == 404
+    )
+    preview = client.post(url, headers=headers, json=command)
+    assert preview.status_code == 200, preview.text
+    data = preview.json()
+    assert data["spent"] == 250 and Decimal(data["variance"]) == 50
+    assert data["stale_ingredient_suspects"][0]["item"] == "Synthetic ore"
+    assert client.get(url, headers=headers).json()["rows"] == []
+
+    confirm = {**command, "dry_run": False, "preview_id": data["preview_id"]}
+    assert client.post(url, headers=headers, json={**confirm, "after": 751}).status_code == 409
+    receipt = client.post(url, headers=headers, json=confirm)
+    assert receipt.status_code == 200, receipt.text
+    assert receipt.json()["rows_changed"] == 1
+    assert client.post(url, headers=headers, json=confirm).status_code == 409
+    assert client.post(url, headers=headers, json=command).status_code == 409
+    assert client.get(url, headers=headers).json()["rows"][0]["variance"] == "50"
+    with factory(info={"owner_id": "other"}) as session:
+        assert session.scalar(select(KamasEntry)) is None

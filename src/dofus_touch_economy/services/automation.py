@@ -13,7 +13,7 @@ from dofus_touch_economy.services.sales import lock_sales_write
 
 API_PREFIX = "/api/automation/v1"
 WORLD_KEY = "dofus-tal-kasha"
-SCOPES = ("read", "write:prices", "write:listings", "write:sales", "write:plans")
+SCOPES = ("read", "write:prices", "write:listings", "write:sales", "write:plans", "write:kamas")
 RATE_LIMIT = 60
 READ_RATE_LIMIT = 240
 PREVIEW_TTL = timedelta(minutes=15)

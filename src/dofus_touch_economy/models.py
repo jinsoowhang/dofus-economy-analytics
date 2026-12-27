@@ -265,6 +265,25 @@ class CraftingPlan(PrivatelyOwned, Base):
     )
 
 
+class KamasEntry(PrivatelyOwned, Base):
+    __tablename__ = "kamas_entries"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "batch_uuid", name="uq_kamas_entry_owner_batch"),
+        CheckConstraint("before_balance >= 0 AND after_balance >= 0", name="ck_kamas_balances"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uuid: Mapped[UUID] = mapped_column(Uuid, default=uuid4, nullable=False, unique=True)
+    batch_uuid: Mapped[UUID] = mapped_column(Uuid, nullable=False)
+    before_balance: Mapped[int] = mapped_column(Integer, nullable=False)
+    after_balance: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    details_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
 class SalesBulkOperation(PrivatelyOwned, Base):
     __tablename__ = "sales_bulk_operations"
     __table_args__ = (
