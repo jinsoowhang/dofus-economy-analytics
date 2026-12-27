@@ -231,3 +231,8 @@ the endpoint calculates net profit with the 2% fee and applies the stockout
 quantity rule plus one, capped by ask-price tier. The `buy_list` field is
 copyable market-list text for the items on the returned page that pass the
 net-profit, ROI and stress-profit gates.
+
+`GET /prices/stale?ingredient_days=7&equipment_hours=24` lists aged quotes
+and scores below 80. Ingredient alerts use the quote eligible for replacement
+cost. Equipment alerts use the latest captured comparable ask for each roll
+and include the craftable confidence score and weakest inputs when available.

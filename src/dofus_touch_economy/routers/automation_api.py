@@ -53,6 +53,7 @@ from dofus_touch_economy.services.listing_evidence import (
     comparable_response,
     snapshot_response,
 )
+from dofus_touch_economy.services.price_alerts import stale_prices
 from dofus_touch_economy.services.price_quality import latest_conflict, recipe_costs, reprice_queue
 from dofus_touch_economy.services.pricing import unit_price
 from dofus_touch_economy.services.recipes import recipe_profession_level
@@ -160,6 +161,19 @@ def prices(access: Read, offset: Offset = 0, limit: Limit = 100, search: ItemSea
             }
         )
     return {"rows": rows, "total": len(groups)}
+
+
+@api.get("/prices/stale")
+def price_alerts(
+    access: Read,
+    ingredient_days: Annotated[int, Query(ge=1, le=365)] = 7,
+    equipment_hours: Annotated[int, Query(ge=1, le=8760)] = 24,
+    offset: Offset = 0,
+    limit: Limit = 100,
+):
+    call, settings = access
+    rows = stale_prices(call.session, settings.market_context, ingredient_days, equipment_hours)
+    return {"rows": rows[offset : offset + limit], "total": len(rows)}
 
 
 @api.get("/prices/reprice-queue")

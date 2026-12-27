@@ -36,3 +36,12 @@
 - Verified the roll match, net calculation, cap and buy list in the automation
   suite. The hosted queue and market-list export responded in a read-only
   production check. Both VPS databases and the pinned recipe audit passed.
+
+## Stale price alerts
+
+- Added the Tal Kasha automation alert feed with independent ingredient and
+  equipment thresholds. Ingredient alerts use eligible replacement-cost
+  quotes. Equipment alerts use the latest comparable ask per roll and expose
+  the craftable confidence and weakest inputs.
+- All 14 automation tests passed. The deployed feed returned alerts on a
+  read-only production check. Both databases and the pinned recipe audit passed.

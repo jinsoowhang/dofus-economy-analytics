@@ -859,3 +859,35 @@ def test_restock_uses_comparable_ask_and_verified_recipe_for_buy_list(hosted):
     assert row["passes_profit_gates"]
     assert row["overall_confidence"] is not None
     assert data["buy_list"] == "Synthetic ore\n×4"
+
+
+def test_stale_prices_uses_separate_age_thresholds_and_flags_weakest_inputs(hosted):
+    from dofus_touch_economy.models import ComparableAsk, Item, PriceObservation
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read"])
+    now = utc_now()
+    with factory() as session:
+        ore = session.scalar(select(Item).where(Item.normalized_name == "synthetic ore"))
+        ring = session.scalar(select(Item).where(Item.normalized_name == "synthetic ring"))
+        quote = session.scalar(select(PriceObservation).where(PriceObservation.item_id == ore.id))
+        quote.observed_at = now - timedelta(days=8)
+        session.add(
+            ComparableAsk(
+                item_id=ring.id,
+                asking_price=1000,
+                source="manual",
+                observed_at=now - timedelta(hours=25),
+                recorded_at=now,
+            )
+        )
+        session.commit()
+    url = f"{API}/prices/stale"
+    response = client.get(url, headers=headers)
+    assert response.status_code == 200, response.text
+    rows = {row["kind"]: row for row in response.json()["rows"]}
+    assert rows["ingredient"]["item"] == "Synthetic ore" and rows["ingredient"]["stale"]
+    assert rows["equipment"]["stale"] and rows["equipment"]["comparable_ask"]["price"] == 1000
+    assert rows["equipment"]["weakest_inputs"]
+    later = client.get(url, headers=headers, params={"ingredient_days": 9, "equipment_hours": 26})
+    assert all(not row["stale"] and row["low_confidence"] for row in later.json()["rows"])

@@ -1030,3 +1030,7 @@
   ask for the last sold roll and a complete replacement cost. The buy list
   combines the qualifying recipes on the returned page. Quantity caps use the
   comparable asking price.
+
+- December 27 Tal Kasha automation stale price alerts use the selected
+  replacement-cost quote for ingredients and the latest comparable ask per
+  equipment roll. The default age limits are seven days and 24 hours.
