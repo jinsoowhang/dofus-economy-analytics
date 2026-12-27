@@ -25,3 +25,14 @@
   The full repository check ran for the preceding withdrawal change. Verified
   production reads and synthetic quota behavior on the deployed image, with
   integrity checks on both VPS databases and a clean pinned recipe audit.
+
+## Restock queue
+
+- The Tal Kasha API now lists sold-out craftables, matches the latest
+  comparable ask to the last sold roll, and reports current cost, confidence,
+  net, ROI, stress profit and capped restock quantity. The buy list combines
+  ingredients for qualifying rows on the requested page in the existing
+  market-list format.
+- Verified the roll match, net calculation, cap and buy list in the automation
+  suite. The hosted queue and market-list export responded in a read-only
+  production check. Both VPS databases and the pinned recipe audit passed.

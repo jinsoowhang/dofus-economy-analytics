@@ -803,3 +803,59 @@ def test_automation_item_search_and_separate_rate_limits(hosted, monkeypatch):
     command = {"pasted": "Synthetic Ring ×1 @ 800", "dry_run": True}
     assert client.post(url, headers=headers, json=command).status_code == 200
     assert client.post(url, headers=headers, json=command).status_code == 429
+
+
+def test_restock_uses_comparable_ask_and_verified_recipe_for_buy_list(hosted):
+    from dofus_touch_economy.models import ComparableAsk, Item, SaleListing
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read", "write:listings"])
+    command = {"dry_run": True, "pasted": "Synthetic Ring ×1 @ 800"}
+    url = f"{API}/listings/withdraw/bulk"
+    preview = client.post(url, headers=headers, json=command).json()
+    removed = client.post(
+        url,
+        headers=headers,
+        json={**command, "dry_run": False, "preview_id": preview["preview_id"]},
+    )
+    assert removed.status_code == 200, removed.text
+
+    restock_url = f"{API}/restock"
+    data = client.get(restock_url, headers=headers).json()
+    assert data["total"] == 1
+    assert data["rows"][0]["comparable_ask"] is None
+    assert data["rows"][0]["net_profit_each"] is None
+    assert data["buy_list"] == ""
+
+    with factory() as session:
+        ring = session.scalar(select(Item).where(Item.normalized_name == "synthetic ring"))
+        assert session.scalar(select(SaleListing).where(SaleListing.date_sold.is_(None))) is None
+        now = utc_now()
+        session.add_all(
+            [
+                ComparableAsk(
+                    item_id=ring.id,
+                    asking_price=250_000,
+                    source="manual",
+                    observed_at=now - timedelta(hours=1),
+                    recorded_at=now,
+                ),
+                ComparableAsk(
+                    item_id=ring.id,
+                    asking_price=9_000_000,
+                    source="manual",
+                    roll_label="High vitality",
+                    observed_at=now,
+                    recorded_at=now,
+                ),
+            ]
+        )
+        session.commit()
+    data = client.get(restock_url, headers=headers).json()
+    row = data["rows"][0]
+    assert row["comparable_ask"]["price"] == 250_000
+    assert Decimal(row["net_profit_each"]) == 244_800
+    assert row["suggested_restock_quantity"] == 2
+    assert row["passes_profit_gates"]
+    assert row["overall_confidence"] is not None
+    assert data["buy_list"] == "Synthetic ore\n×4"

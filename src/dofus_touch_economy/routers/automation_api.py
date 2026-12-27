@@ -56,6 +56,7 @@ from dofus_touch_economy.services.listing_evidence import (
 from dofus_touch_economy.services.price_quality import latest_conflict, recipe_costs, reprice_queue
 from dofus_touch_economy.services.pricing import unit_price
 from dofus_touch_economy.services.recipes import recipe_profession_level
+from dofus_touch_economy.services.restock import restock_details
 from dofus_touch_economy.services.sales import (
     SaleItemNotFound,
     SaleListingConflict,
@@ -404,14 +405,23 @@ def _ranked_rows(rows, confidence: dict[UUID, CraftableConfidence]) -> list[dict
 @api.get("/restock")
 def restock(access: Read, offset: Offset = 0, limit: Limit = 100):
     call, settings = access
-    items = SalesService(call.session, settings.market_context).out_of_stock(
-        ZoneInfo("America/Los_Angeles")
-    )
+    items = [
+        row
+        for row in SalesService(call.session, settings.market_context).out_of_stock(
+            ZoneInfo("America/Los_Angeles")
+        )
+        if row.is_craftable
+    ]
     page = items[offset : offset + limit]
     confidence = confidence_for_items(
-        call.session, settings.market_context, [row.item_uuid for row in page if row.is_craftable]
+        call.session, settings.market_context, [row.item_uuid for row in page]
     )
-    return {"rows": _ranked_rows(page, confidence), "total": len(items)}
+    details, buy_list = restock_details(call.session, page)
+    rows = [
+        {**row, **detail}
+        for row, detail in zip(_ranked_rows(page, confidence), details, strict=True)
+    ]
+    return {"rows": rows, "total": len(items), "buy_list": buy_list}
 
 
 @api.get("/rankings")

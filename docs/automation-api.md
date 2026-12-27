@@ -223,3 +223,11 @@ price mismatches, missing items, ambiguous names, and quantity shortfalls.
 To apply the matched subset, repeat the input with `dry_run: false` and the
 returned `preview_id`. Confirmation removes the matched active listings and
 records withdrawal events in their history.
+
+`GET /restock` lists sold-out craftable items with replacement cost,
+confidence and the latest captured comparable ask for the last sold roll.
+Ask age is reported separately. When the ask and complete cost are available,
+the endpoint calculates net profit with the 2% fee and applies the stockout
+quantity rule plus one, capped by ask-price tier. The `buy_list` field is
+copyable market-list text for the items on the returned page that pass the
+net-profit, ROI and stress-profit gates.

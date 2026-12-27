@@ -1025,3 +1025,8 @@
 - December 27 Tal Kasha automation supports item name fragments before
   pagination on recipes, prices, and listings. Recipes put exact matches
   first. Read and write budgets are separate at 240 and 60 calls per minute.
+
+- December 27 the Tal Kasha automation restock queue uses the latest comparable
+  ask for the last sold roll and a complete replacement cost. The buy list
+  combines the qualifying recipes on the returned page. Quantity caps use the
+  comparable asking price.
