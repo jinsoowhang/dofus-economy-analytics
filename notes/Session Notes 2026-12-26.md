@@ -71,3 +71,19 @@
   evidence, replay, and price verification instructions. The skill validator
   passed. The sampler reproduced all 37 frames and the original recording
   hash, and rejected reuse of its output directory. No app code changed.
+
+
+## Tal Kasha equipment recordings
+
+- Reviewed two distinct equipment clips at 5 fps and imported 836 and 159
+  single-piece observations through the scoped bulk-price API. Each confirmed
+  batch was preceded by a checked SQLite backup; receipt observation IDs,
+  identities, market, lot quantity, source, and values were verified on the VPS.
+- Higher-confidence current prices remained selected for 65 and 38 recorded
+  observations; 27 and six incoming prices were flagged as conflicts. Views
+  without a readable x1 offer were skipped. Exact-name catalog ambiguity blocked
+  Groom Hat, Klime's Boots, Pandawushuka Apprentice Headband, Caracape, and
+  Hairy Cloak. No application code or deployment changed. Private frame evidence,
+  transcripts, previews, recording hashes, and receipts remain under ignored
+  `data/reports/market-recording-20261226-equipment/` and
+  `data/reports/market-recording-20261226-next/`.

@@ -4,6 +4,15 @@
 
 ## Dofus Economy Analytics
 
+- December 26 two Tal Kasha equipment recordings were sampled at 5 fps and
+  imported through scoped automation previews. Saved 836 and 159 x1 price
+  observations, respectively, after integrity-checked backups. Higher-confidence
+  prices remained protected. Exact-name ambiguity prevented five equipment
+  offers from being imported; retain frame evidence and receipts in ignored
+  `data/reports/market-recording-20261226-equipment/` and
+  `data/reports/market-recording-20261226-next/`. The recordings are distinct;
+  do not replay them without checking their hashes and receipts.
+
 - **Touch / Blair now writes to the VPS.** On October 20 the owner requested
   their sales-backed Touch data on the hosted site. Transferred a fresh,
   integrity-checked online backup to
