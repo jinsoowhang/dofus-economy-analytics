@@ -953,3 +953,30 @@ def test_profit_analytics_keeps_historical_cost_and_price_test_cutoffs(hosted):
     assert (first["sold_count"], first["still_listed_count"]) == (0, 2)
     assert (second["sold_count"], second["still_listed_count"]) == (1, 1)
     assert Decimal(second["profit_per_listing_slot"]) == 150
+
+
+def test_inventory_reconciliation_counts_units_without_changing_listings(hosted):
+    from dofus_touch_economy.models import SaleListing
+
+    client, factory = hosted
+    headers, _ = issue_token(client, ["read"])
+    with factory() as session:
+        listing = session.scalar(select(SaleListing).where(SaleListing.date_sold.is_(None)))
+        listing.lot_quantity = 3
+        session.commit()
+    url = f"{API}/inventory/reconcile"
+    response = client.post(
+        url,
+        headers=headers,
+        json={"pasted": "synthetic ring ×2\nSynthetic ore - 4\nUnknown Item ×1"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    ore, ring = data["rows"]
+    assert ore["missing_from_listings"] == 4
+    assert ring["listed_quantity"] == 3 and ring["extra_listings"] == 1
+    assert data["unresolved"][0]["status"] == "Not found"
+    empty = client.post(url, headers=headers, json={"lines": []}).json()
+    assert empty["rows"][0]["extra_listings"] == 3
+    active = client.get(f"{API}/listings?status=active", headers=headers).json()["rows"]
+    assert len(active) == 1 and active[0]["quantity"] == 3

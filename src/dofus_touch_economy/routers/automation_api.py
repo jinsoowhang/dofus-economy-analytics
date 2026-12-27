@@ -48,6 +48,11 @@ from dofus_touch_economy.services.craftable_confidence import (
     recipe_confidence_inputs,
 )
 from dofus_touch_economy.services.crafting_planner import CraftingPlanner, PlannerInput, PlanStatus
+from dofus_touch_economy.services.inventory_reconcile import (
+    InventoryLine,
+    parse_inventory,
+    reconcile_inventory,
+)
 from dofus_touch_economy.services.listing_evidence import (
     ListingEvidence,
     comparable_response,
@@ -532,6 +537,25 @@ class ListingBatchCommand(PreviewCommand):
         if (self.pasted is None) == (self.lines is None):
             raise ValueError("Supply either pasted sales/listings or structured lines.")
         return self
+
+
+class InventoryCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lines: list[InventoryLine] | None = Field(default=None, max_length=500)
+    pasted: str | None = Field(default=None, min_length=1, max_length=40_000)
+
+    @model_validator(mode="after")
+    def one_input(self):
+        if (self.pasted is None) == (self.lines is None):
+            raise ValueError("Supply either pasted inventory counts or structured lines.")
+        return self
+
+
+@api.post("/inventory/reconcile")
+def inventory_reconcile(access: Read, command: InventoryCommand):
+    call, _ = access
+    lines = parse_inventory(command.pasted) if command.pasted is not None else command.lines
+    return reconcile_inventory(call.session, lines)
 
 
 class SalesCommand(ListingBatchCommand):

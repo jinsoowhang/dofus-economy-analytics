@@ -56,3 +56,10 @@
 - All 15 automation tests passed, including the active-stock capital
   denominator and 24-hour versus 48-hour sale timing. The deployed reports
   passed production read-only verification and the database integrity checks.
+
+## Inventory reconciliation
+
+- Added a read-only comparison of pasted counts with active listing units.
+  The report gives missing and extra quantities and lists unresolved names.
+- All 16 automation tests passed. The deployed route passed a read-only
+  production comparison, and both database integrity checks passed.

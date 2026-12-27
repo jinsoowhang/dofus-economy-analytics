@@ -249,3 +249,10 @@ creation event by original asking price and roll. The 24-hour and 48-hour
 cutoffs report sales, listings still active, withdrawals, incomplete windows,
 reprices, uncertain sale times, and profit per listing slot. Observations
 without historical profit evidence are reflected in the profit sample size.
+
+`POST /inventory/reconcile` compares a full pasted count with the account's
+active listing quantities without changing listings. Send
+`{"pasted":"Item Name ×2"}`, use `Item Name - 2`, or send structured
+`lines` with `name`, `quantity`, and optional `item_uuid`. Unlisted
+physical units are `missing_from_listings`. Active listed units absent from
+the pasted counts are `extra_listings`. Unmatched names are reported separately.

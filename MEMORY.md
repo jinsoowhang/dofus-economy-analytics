@@ -1039,3 +1039,7 @@
   include costed active stock in the capital-days denominator. Price tests
   use recorded listing cohorts with 24- and 48-hour cutoffs by initial
   ask and roll, distinguishing uncertain timing and incomplete windows.
+
+- December 27 the Tal Kasha inventory reconciliation endpoint compares a
+  full physical count with active listing lot units. It reports missing and
+  extra listed units and keeps ambiguous names out of automatic matching.
