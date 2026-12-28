@@ -1061,3 +1061,7 @@
   recording hash and receipt under `data/reports/market-recording-20261227-151005/`
   to avoid replaying it. Caracape still matches two active catalog identities
   with the same name. The name-based bulk price endpoint cannot disambiguate it.
+
+- The December 27 16:07 Tal Kasha equipment clip is also imported. Its hash,
+  transcript and confirmation receipt are under
+  `data/reports/market-recording-20261227-160725/`.

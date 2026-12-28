@@ -112,3 +112,17 @@
 - Private frame evidence, transcript, hash, previews and receipt are under
   `data/reports/market-recording-20261227-151005/`. The work was a data import
   and session record. Verification covered the import and public-file policy.
+
+## Tal Kasha equipment recording 16:07
+
+- Reviewed 147 items in the new Downloads clip and checked for missed title
+  transitions at 20 fps. All 143 readable x1 offers matched the hosted catalog.
+  Four items showed no offer.
+- Saved 143 `screenshot_pack` observations after an integrity-checked backup
+  and scoped preview. Verified saved observation IDs, values, catalog matches,
+  market and lot sizes against the confirmation receipt. Three existing
+  prices stayed current, three observations were flagged as conflicts, and
+  the temporary token was revoked.
+- Private transcript, frame evidence, hash and receipt are under
+  `data/reports/market-recording-20261227-160725/`. Verification covered the
+  data import and public-file policy.
