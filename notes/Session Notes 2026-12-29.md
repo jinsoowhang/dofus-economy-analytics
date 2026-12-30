@@ -27,3 +27,17 @@
 - The private transcript, comparison, preview and confirmation receipt are
   under `data/reports/market-recording-20261229-175644/`. Verification covered
   the import and public-file policy.
+
+## Tal Kasha resource price coverage
+
+- Interpreted 169 Tailor, 102 Shoemaker, and 92 Jeweller as profession-level
+  caps. Queried a read-only hosted snapshot and used the pinned catalog's
+  resource-market membership. Counted recipes with a sale quote whose
+  missing trusted ingredient prices all belonged to one category.
+- Miscellaneous Resource led with 178 recipes (72 Tailor, 54 Shoemaker,
+  52 Jeweller), followed by Skin at 42 and Wing at 38. Of the 178, 137
+  retained positive headroom after known costs and the 2% fee. Boostoplasm
+  was the only missing price for 14 of those potential winners.
+- Recomputed and verified category counts from the saved snapshot, then
+  replied in Muse's Slack thread. Private analysis is under
+  `data/reports/resource-price-unlock-20261229/`.

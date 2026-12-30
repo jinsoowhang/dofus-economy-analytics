@@ -4,6 +4,12 @@
 
 ## Dofus Economy Analytics
 
+- December 29 Tal Kasha price-coverage analysis counted a recipe as unlocked
+  when it had a sale quote and all missing trusted ingredient prices belonged
+  to one resource-market category. At profession levels 169 Tailor, 102
+  Shoemaker, and 92 Jeweller, Miscellaneous Resource led with 178 recipes.
+  Use a fresh hosted snapshot to refresh this ranking as prices change.
+
 - December 29 the 17:56 Tal Kasha equipment clip added 91 verified x1
   screenshot-pack observations. Royal Mastogob Belt and Watring were cheaper
   than in the 17:30 clip. The hash, transcript, and receipt are under
