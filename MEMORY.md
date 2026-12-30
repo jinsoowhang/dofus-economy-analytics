@@ -4,6 +4,12 @@
 
 ## Dofus Economy Analytics
 
+- December 29 the 18:11 Miscellaneous Resource clip added 418 verified Tal
+  Kasha x1 observations. The import completed 176 of the 178 targeted recipe
+  cost estimates, and 101 showed positive margin after the sale fee at saved
+  prices. Waddict Bar had no offer and still blocks the other two. Evidence
+  and receipt are under `data/reports/market-recording-20261229-181156/`.
+
 - December 29 Tal Kasha price-coverage analysis counted a recipe as unlocked
   when it had a sale quote and all missing trusted ingredient prices belonged
   to one resource-market category. At profession levels 169 Tailor, 102

@@ -47,3 +47,21 @@
   and 34 more recipes respectively. Fee-adjusted profit-room upper bounds
   were 48, 23, 34, 25, and 29. Recomputed from the same snapshot and replied
   in the Slack thread.
+
+## Tal Kasha Miscellaneous Resource recording 18:11
+
+- Reviewed 463 item views. The 20 fps pass found no missed title transitions.
+  Forty-four items had no Pack 1 offer, including Bombu Barrel, which showed
+  a Pack 10 price. Black Paint showed 40,000 kamas, but the bulk price
+  endpoint found two active catalog identities, so that row was skipped.
+- Saved and verified 418 Pack 1 observations after a checked hosted backup
+  and scoped preview. The preview showed 319 items without a prior selected
+  quote. Thirty-seven existing prices stayed current and 44 incoming
+  observations were flagged as conflicts. The temporary token was revoked.
+- Rechecked the 178 cost estimates from the earlier resource analysis.
+  The new prices completed 176 (72 Tailor, 53 Shoemaker, 51 Jeweller),
+  and 101 had positive margins after the 2% fee at the stored quotes.
+  Waddict Bar had no offer and still blocks the other two.
+- Private evidence, transcript, preview, receipt and recipe check are under
+  `data/reports/market-recording-20261229-181156/`. Verification covered the
+  import, hosted recipe costs and public-file policy.
