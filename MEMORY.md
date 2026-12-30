@@ -4,6 +4,12 @@
 
 ## Dofus Economy Analytics
 
+- December 29 the 17:30 Tal Kasha equipment clip added 137 verified x1
+  screenshot-pack observations. Five higher-confidence prices stayed current.
+  Cloakscreen shows the level 128 cloak, but the name-based bulk price
+  endpoint matches both Cloakscreen catalog identities. The recording hash,
+  transcript, and receipt are under `data/reports/market-recording-20261229-173015/`.
+
 - December 26 the Tal Kasha app removed its selling cap entirely. Active listing
   counts remain visible; creation, bulk preview, duplication, reopening, and
   undo no longer block at a capacity threshold. The warning threshold was also
