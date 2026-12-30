@@ -4,6 +4,11 @@
 
 ## Dofus Economy Analytics
 
+- December 29 the 17:56 Tal Kasha equipment clip added 91 verified x1
+  screenshot-pack observations. Royal Mastogob Belt and Watring were cheaper
+  than in the 17:30 clip. The hash, transcript, and receipt are under
+  `data/reports/market-recording-20261229-175644/`.
+
 - December 29 the 17:30 Tal Kasha equipment clip added 137 verified x1
   screenshot-pack observations. Five higher-confidence prices stayed current.
   Cloakscreen shows the level 128 cloak, but the name-based bulk price
