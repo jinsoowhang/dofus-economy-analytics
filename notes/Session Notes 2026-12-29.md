@@ -41,3 +41,9 @@
 - Recomputed and verified category counts from the saved snapshot, then
   replied in Muse's Slack thread. Private analysis is under
   `data/reports/resource-price-unlock-20261229/`.
+- Muse's follow-up requested the next five categories. The ranking stayed
+  Skin, Wing, Tail, Mushroom, Plant. Assuming all missing Miscellaneous
+  Resource prices were filled, the categories would unlock 59, 41, 39, 35,
+  and 34 more recipes respectively. Fee-adjusted profit-room upper bounds
+  were 48, 23, 34, 25, and 29. Recomputed from the same snapshot and replied
+  in the Slack thread.

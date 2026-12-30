@@ -9,6 +9,8 @@
   to one resource-market category. At profession levels 169 Tailor, 102
   Shoemaker, and 92 Jeweller, Miscellaneous Resource led with 178 recipes.
   Use a fresh hosted snapshot to refresh this ranking as prices change.
+  For follow-up categories, model completed categories as priced for coverage
+  and treat profit-room counts as upper bounds until those prices are known.
 
 - December 29 the 17:56 Tal Kasha equipment clip added 91 verified x1
   screenshot-pack observations. Royal Mastogob Belt and Watring were cheaper
